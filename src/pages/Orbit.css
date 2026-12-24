@@ -34,7 +34,7 @@ dialog :focus-visible {
 }
 .universe::after {
   content: '';
-  background: radial-gradient(ellipse at 52% 46%, transparent 45%, #01020970);
+  background: radial-gradient(ellipse at 50% 47%, transparent 48%, #02040a48 100%);
 }
 .flight:not([data-phase='LANDED']) {
   height: 100dvh;
@@ -293,20 +293,96 @@ dialog :focus-visible {
 }
 .orbit {
   display: grid;
-  grid-template-columns: 46% 46%;
+  grid-template-columns: 45% 49%;
   justify-content: space-between;
-  padding: 2dvh 4vw;
+  padding: 2dvh 5.5vw;
   align-items: center;
+  grid-template-areas: 'brief planet';
+}
+.orbit .brief {
+  grid-area: brief;
+}
+.orbit .planet-zone {
+  grid-area: planet;
+}
+.orbit[data-planet-side='left'] {
+  grid-template-columns: 49% 45%;
+  grid-template-areas: 'planet brief';
+}
+.orbit[data-planet-side='left'] .brief {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.orbit[data-planet-side='left'] .brief p {
+  margin-left: auto;
 }
 .brief {
   min-width: 0;
-  text-shadow: 0 2px 12px #020308;
-  transition: opacity 0.24s;
+  text-shadow: 0 2px 18px #020308e0;
+  transition: opacity 0.24s, transform 0.35s ease-out;
+}
+.brief-rule {
+  display: block;
+  width: 56px;
+  height: 1px;
+  margin: clamp(10px, 1.8dvh, 20px) 0 clamp(12px, 2dvh, 22px);
+  background: linear-gradient(90deg, var(--accent), transparent);
+  opacity: 0.72;
+}
+.orbit[data-planet-side='left'] .brief-rule {
+  background: linear-gradient(270deg, var(--accent), transparent);
+}
+.brief-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: clamp(12px, 2.2dvh, 24px);
+  font: 500 10px/1.6 var(--mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #8ba3c2;
+  opacity: 0.85;
+}
+.brief-meta span:first-child {
+  color: #c8d8ee;
 }
 .flight[data-phase='TRAVEL'] .brief,
-.flight[data-phase='TRAVEL'] .land-label {
+.flight[data-phase='HUB'] .brief {
+  opacity: var(--story, 1);
+  transform: translateY(calc((1 - var(--story, 1)) * 14px));
+  transition: none;
+}
+.flight[data-phase='TRAVEL'] .land-label,
+.flight[data-phase='HUB'] .land-label {
   opacity: var(--story, 1);
   transition: none;
+}
+.flight[data-phase='HUB'][data-drift='open'] .planet,
+.flight[data-phase='HUB'][data-drift='open'] .brief {
+  pointer-events: none;
+}
+.drift-indicator {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--base) + 56px);
+  transform: translate(-50%, calc((1 - var(--drift, 0)) * 10px));
+  opacity: calc(var(--drift, 0) * 0.86);
+  pointer-events: none;
+  text-align: center;
+  font: 500 10px/1.7 var(--mono);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #b7cde6;
+  text-shadow: 0 2px 12px #020308;
+  white-space: nowrap;
+}
+.drift-indicator small {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: #7c95b5;
 }
 .flight:is([data-phase='LANDING'], [data-phase='TAKEOFF']) .surface {
   opacity: var(--atmosphere, 0);
@@ -331,25 +407,33 @@ dialog :focus-visible {
 }
 .flight h1,
 .mission h2 {
-  font: 700 min(5.3vw, 9.4dvh, 104px)/0.98 var(--font-display);
-  letter-spacing: -0.055em;
+  font: 700 min(5.4vw, 9.4dvh, 102px)/0.96 var(--font-display);
+  letter-spacing: -0.04em;
   text-transform: uppercase;
-  margin: clamp(12px, 3dvh, 32px) 0;
+  margin: clamp(10px, 2.4dvh, 26px) 0 0;
 }
 .brief h1 span {
   display: block;
-  animation: reveal 0.48s both;
+  animation: astralReveal 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-@keyframes reveal {
+@keyframes astralReveal {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(20px) scale(0.98);
+    letter-spacing: 0.04em;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    letter-spacing: -0.04em;
+    filter: blur(0);
   }
 }
 .brief p,
 .vista p {
-  font: 400 clamp(12px, 1vw, 16px)/1.7 var(--mono);
-  max-width: 47ch;
+  font: 400 clamp(12px, 0.96vw, 15px)/1.7 var(--mono);
+  max-width: 44ch;
   color: #d0dbea;
 }
 .planet-zone {
@@ -542,13 +626,25 @@ dialog :focus-visible {
     --side: max(5vw, env(safe-area-inset-left), env(safe-area-inset-right));
     --base: calc(54px + env(safe-area-inset-bottom));
   }
-  .orbit {
+  .orbit,
+  .orbit[data-planet-side='left'] {
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
     padding: 3dvh 4vw 44px;
     text-align: center;
     gap: 1.6dvh;
+  }
+  .orbit[data-planet-side='left'] .brief {
+    text-align: center;
+    align-items: center;
+  }
+  .brief-rule {
+    margin: 1.2dvh auto;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent) !important;
+  }
+  .brief-meta {
+    display: none;
   }
   .brief {
     flex: none;
@@ -591,6 +687,15 @@ dialog :focus-visible {
   }
   .guide::before {
     display: none;
+  }
+  .drift-indicator {
+    bottom: calc(var(--base) + 64px);
+    font-size: 9px;
+    white-space: normal;
+    width: 82vw;
+  }
+  .drift-indicator small {
+    font-size: 8px;
   }
   .dots {
     top: auto;
@@ -651,6 +756,15 @@ dialog :focus-visible {
   .vista p {
     font-size: 10px;
     line-height: 1.4;
+  }
+  .drift-indicator {
+    bottom: calc(var(--base) + 64px);
+    font-size: 9px;
+    white-space: normal;
+    width: 82vw;
+  }
+  .drift-indicator small {
+    font-size: 8px;
   }
   .dots {
     right: 0;

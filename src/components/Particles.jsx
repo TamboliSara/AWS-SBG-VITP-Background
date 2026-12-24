@@ -5,11 +5,12 @@
 */
 
 import { useEffect, useRef } from 'react'
-import { Renderer, Camera, Geometry, Program, Mesh } from 'ogl'
+import { Renderer, Camera, Geometry, Program, Mesh, Texture } from 'ogl'
 import { createStation } from './space/station'
+import { createSpaceZones } from './space/spaceZones'
 import { makePlanet } from './space/planet'
-import { CELL_SIZE, STAR_DEPTH } from '../utils/spaceCamera'
-import { galaxyFragment, meteorFragment } from './space/skyShaders'
+import { CELL_SIZE, STAR_DEPTH, WORLD_SPACING } from '../utils/spaceCamera'
+import { backdropFragment, meteorFragment } from './space/skyShaders'
 import './Particles.css'
 
 // Deterministic integer hash -> [0, 1)
@@ -41,19 +42,19 @@ const STAR_VERTEX = /* glsl */ `
   void main() {
     vColor = color;
     vEnergy = energy;
-    vTwinkle = 0.62 + 0.38 * sin(uTime * (1.1 + fract(twinklePhase) * 2.2) + twinklePhase * 6.2831);
+    vTwinkle = 0.58 + 0.42 * sin(uTime * (1.1 + fract(twinklePhase) * 2.3) + twinklePhase * 6.2831);
 
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     float dist = max(-mvPos.z, 8.0);
 
     // Smoothly fade near and far cell boundaries so stars never pop
-    float nearFade = smoothstep(25.0, 160.0, dist);
-    float farFade = 1.0 - smoothstep(uStarDepth - 520.0, uStarDepth, dist);
+    float nearFade = smoothstep(22.0, 145.0, dist);
+    float farFade = 1.0 - smoothstep(uStarDepth - 580.0, uStarDepth, dist);
     vDepthFade = nearFade * farFade;
 
-    float px = (1.1 + size * 0.085) * (1.0 + energy * 1.65) * uDpr * sqrt(1500.0 / dist);
-    px *= 1.0 + 1.45 * smoothstep(35.,39.,size) * smoothstep(.89,1.,vTwinkle);
-    gl_PointSize = clamp(px, 1.4 * uDpr, 14.0 * uDpr);
+    float px = (1.15 + size * 0.088) * (1.0 + energy * 1.65) * uDpr * sqrt(1500.0 / dist);
+    px *= 1.0 + 1.45 * smoothstep(34.,39.,size) * smoothstep(.88,1.,vTwinkle);
+    gl_PointSize = clamp(px, 1.25 * uDpr, 13.0 * uDpr);
     gl_Position = projectionMatrix * mvPos;
   }
 `
@@ -72,15 +73,15 @@ const STAR_FRAGMENT = /* glsl */ `
     float d = length(uv);
     if (d > 0.5) discard;
 
-    float core = 1.0 - smoothstep(0.02, 0.37, d);
+    float core = 1.0 - smoothstep(0.02, 0.36, d);
     // Rare subtle 4-point diffraction glint
     float glintGate = smoothstep(0.84, 1.0, vTwinkle + vEnergy * 0.6);
     float horiz = exp(-abs(uv.y) * 30.0) * exp(-abs(uv.x) * 6.5);
     float vert = exp(-abs(uv.x) * 30.0) * exp(-abs(uv.y) * 6.5);
     float flare = (horiz + vert) * glintGate * 0.65;
 
-    float alpha = clamp((core + flare) * (0.42 + 0.58 * vTwinkle + vEnergy * 0.3) * vDepthFade, 0.0, 1.0);
-    vec3 col = mix(vColor, vec3(0.97, 0.98, 1.0), clamp(core * 0.4 + vEnergy * 0.55 + flare * 0.5, 0.0, 1.0));
+    float alpha = clamp((core + flare) * (0.44 + 0.56 * vTwinkle + vEnergy * 0.3) * vDepthFade, 0.0, 1.0);
+    vec3 col = mix(vColor, vec3(0.97, 0.98, 1.0), clamp(core * 0.38 + vEnergy * 0.55 + flare * 0.5, 0.0, 1.0));
     gl_FragColor = vec4(col, alpha);
   }
 `
@@ -100,55 +101,103 @@ const NEBULA_VERTEX = /* glsl */ `
   }
 `
 
-const NEBULA_FRAGMENT = /* glsl */ `
-  precision highp float;
-
-  uniform float uTime;
-  uniform float uSeed;
-  uniform vec3 uColorA;
-  uniform vec3 uColorB;
-  uniform float uOpacity;
-
+const BACKDROP_VERTEX = /* glsl */ `
+  attribute vec3 position;
+  attribute vec2 uv;
   varying vec2 vUv;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-  }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-      f.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++) {
-      v += a * noise(p);
-      p = p * 2.05 + vec2(1.7, 9.2);
-      a *= 0.5;
-    }
-    return v;
-  }
-
   void main() {
-    vec2 centered = vUv - vec2(0.5);
-    float radial = 1.0 - smoothstep(0.08, 0.5, length(centered));
-    if (radial <= 0.001) discard;
-
-    float n = fbm(vUv * 3.1 + vec2(uSeed, uTime * 0.022));
-    float veins = fbm(vUv * 11.0 + vec2(n * 4.0, uSeed));
-    float density = smoothstep(0.32, 0.80, n) * radial * (.3 + veins * veins * 2.8);
-    vec3 col = mix(uColorA, uColorB, n);
-    gl_FragColor = vec4(col, density * uOpacity);
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
   }
 `
+
+// Pre-baked nebula cloud fragment: single texture sample per pixel instead of
+// 15+ procedural fBM noise evaluations every frame.
+const NEBULA_FRAGMENT = /* glsl */ `
+  precision highp float;
+  uniform sampler2D uMap;
+  varying vec2 vUv;
+
+  void main() {
+    gl_FragColor = texture2D(uMap, vUv);
+  }
+`
+
+function bakeNebulaTexture(gl, spec, size = 192) {
+  const off = document.createElement('canvas')
+  off.width = size
+  off.height = size
+  const ctx = off.getContext('2d')
+  const img = ctx.createImageData(size, size)
+  const data = img.data
+
+  const hash = (x, y) => {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123
+    return s - Math.floor(s)
+  }
+  const noise = (x, y) => {
+    const ix = Math.floor(x)
+    const iy = Math.floor(y)
+    const fx = x - ix
+    const fy = y - iy
+    const ux = fx * fx * (3 - 2 * fx)
+    const uy = fy * fy * (3 - 2 * fy)
+    const a = hash(ix, iy)
+    const b = hash(ix + 1, iy)
+    const c = hash(ix, iy + 1)
+    const d = hash(ix + 1, iy + 1)
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+  }
+  const fbm = (x, y, octaves = 4) => {
+    let v = 0
+    let amp = 0.5
+    let px = x
+    let py = y
+    for (let i = 0; i < octaves; i++) {
+      v += amp * noise(px, py)
+      px = px * 2.03 + 1.7
+      py = py * 2.03 + 9.2
+      amp *= 0.5
+    }
+    return v
+  }
+  const smoothstep = (e0, e1, x) => {
+    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+  }
+
+  for (let py = 0; py < size; py++) {
+    const v = 1 - (py + 0.5) / size
+    const cy = v - 0.5
+    for (let px = 0; px < size; px++) {
+      const u = (px + 0.5) / size
+      const cx = u - 0.5
+      const dist = Math.hypot(cx, cy)
+      const radial = 1 - smoothstep(0.06, 0.5, dist)
+      if (radial <= 0.001) continue
+
+      const base = fbm(u * 2.6 + spec.seed, v * 2.6, 4)
+      const wisp = fbm(u * 5.8 + base * 2.4, v * 5.8 + spec.seed * 1.3, 4)
+      const density =
+        smoothstep(0.24, 0.78, base) * radial * (0.48 + wisp * 1.25)
+      const mixT = smoothstep(0.25, 0.78, base * 0.6 + wisp * 0.4)
+      const idx = (py * size + px) * 4
+      data[idx] = Math.round((spec.colorA[0] + (spec.colorB[0] - spec.colorA[0]) * mixT) * 255)
+      data[idx + 1] = Math.round((spec.colorA[1] + (spec.colorB[1] - spec.colorA[1]) * mixT) * 255)
+      data[idx + 2] = Math.round((spec.colorA[2] + (spec.colorB[2] - spec.colorA[2]) * mixT) * 255)
+      data[idx + 3] = Math.round(Math.min(1, density * spec.opacity) * 255)
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  return new Texture(gl, {
+    image: off,
+    wrapS: gl.CLAMP_TO_EDGE,
+    wrapT: gl.CLAMP_TO_EDGE,
+    generateMipmaps: false,
+    minFilter: gl.LINEAR,
+    magFilter: gl.LINEAR,
+  })
+}
 
 const TRAIL_VERTEX = /* glsl */ `
   attribute vec3 position;
@@ -176,13 +225,13 @@ const TRAIL_FRAGMENT = /* glsl */ `
   }
 `
 
-const MAX_WARP_TRAILS = 140
+const MAX_WARP_TRAILS = 150
 
 const profiles = [
-  { name: 'low', count: 260, fps: 24, cap: 0.75, clouds: 1, galaxies: 1 },
-  { name: 'medium', count: 490, fps: 30, cap: 1, clouds: 1, galaxies: 2 },
-  { name: 'high', count: 640, fps: 60, cap: 1.5, clouds: 2, galaxies: 2 },
-  { name: 'ultra', count: 1350, fps: 60, cap: 2, clouds: 2, galaxies: 2 },
+  { name: 'low', count: 340, fps: 24, cap: 0.75, clouds: 2 },
+  { name: 'medium', count: 650, fps: 30, cap: 1, clouds: 3 },
+  { name: 'high', count: 880, fps: 60, cap: 1.5, clouds: 3 },
+  { name: 'ultra', count: 1600, fps: 60, cap: 2, clouds: 3 },
 ]
 
 function createStars(gl, starsPerCell, dpr) {
@@ -198,13 +247,15 @@ function createStars(gl, starsPerCell, dpr) {
   const starTwinkle = new Float32Array(totalStars)
   const starEnergy = new Float32Array(totalStars)
 
-  // Cool white #F8FAFC primary, subtle #38BDF8 cyan, rare #FBBF24 AWS amber
+  // Exact ASTRAL star palette: icy white, sky blue, cyan, soft violet, rose, warm peach, cream
   const starPalette = [
-    [0.97, 0.98, 1.0],
-    [0.7, 0.85, 1.0],
-    [0.97, 0.98, 1.0],
-    [0.22, 0.74, 0.97],
-    [0.98, 0.75, 0.14],
+    [0.85, 0.91, 1.0],  // #d9e8ff
+    [0.55, 0.73, 1.0],  // #8cbbff
+    [0.55, 0.84, 0.89], // #8bd7e4
+    [0.71, 0.63, 0.91], // #b5a1e9
+    [0.89, 0.65, 0.81], // #e2a6cf
+    [0.94, 0.77, 0.63], // #efc4a1
+    [1.0, 0.94, 0.85],  // #fff0d8
   ]
 
   const populatedCells = new Map()
@@ -225,19 +276,25 @@ function createStars(gl, starsPerCell, dpr) {
       const r5 = seeded(s + 4)
 
       const idx = offset + i
-      starBaseX[idx] = (r1 - 0.5) * 2600
-      starBaseY[idx] = (r2 - 0.5) * 1650
+      // Subtle galactic band concentration for lush ASTRAL deep-field feel
+      const inBand = i % 3 === 0
+      const spreadX = inBand ? 2200 : 2800
+      const spreadY = inBand ? 1050 : 1750
+      const bandTilt = inBand ? (r1 - 0.5) * 420 : 0
+
+      starBaseX[idx] = (r1 - 0.5) * spreadX
+      starBaseY[idx] = (r2 - 0.5) * spreadY + bandTilt
       starBaseZ[idx] = cellIndex * CELL_SIZE + r3 * CELL_SIZE
       starPos[idx * 3] = starBaseX[idx]
       starPos[idx * 3 + 1] = starBaseY[idx]
       starPos[idx * 3 + 2] = -starBaseZ[idx]
 
-      const c = r4 > 0.92 ? starPalette[4] : r4 > 0.74 ? starPalette[3] : starPalette[Math.floor(r4 * 4)]
+      const c = starPalette[Math.floor(r4 * starPalette.length)]
       starColors[idx * 3] = c[0]
       starColors[idx * 3 + 1] = c[1]
       starColors[idx * 3 + 2] = c[2]
 
-      starSizes[idx] = 7 + Math.pow(r5, 2.3) * 32
+      starSizes[idx] = 6 + Math.pow(r5, 2.6) * 33
       starTwinkle[idx] = seeded(s + 5) * 10
       starEnergy[idx] = 0
     }
@@ -281,8 +338,12 @@ function createStars(gl, starsPerCell, dpr) {
   }
 }
 
-export default function Particles({ flight: flightRef, target, root }) {
+export default function Particles({ flight: flightRef, target, root, onWorldChange }) {
   const containerRef = useRef(null)
+  const onWorldChangeRef = useRef(onWorldChange)
+  useEffect(() => {
+    onWorldChangeRef.current = onWorldChange
+  }, [onWorldChange])
   useEffect(() => {
     const flight = flightRef.current
     const container = containerRef.current
@@ -304,7 +365,7 @@ export default function Particles({ flight: flightRef, target, root }) {
       return
     }
     const gl = renderer.gl
-    gl.clearColor(0.008, 0.012, 0.032, 1)
+    gl.clearColor(0.007, 0.011, 0.029, 1)
     container.appendChild(canvas)
     const camera = new Camera(gl, { fov: 50, near: 10, far: 5500 })
     const nebulaQuad = new Geometry(gl, {
@@ -318,78 +379,90 @@ export default function Particles({ flight: flightRef, target, root }) {
       },
     })
 
+    // Full-screen deep-space sky gradient (#040916 -> #03050d -> #090614)
+    const backdropMesh = new Mesh(gl, {
+      geometry: nebulaQuad,
+      program: new Program(gl, {
+        vertex: BACKDROP_VERTEX,
+        fragment: backdropFragment,
+        depthTest: false,
+        depthWrite: false,
+      }),
+      frustumCulled: false,
+    })
+
+    // Balanced dark-space dust clouds (more depth than the original 2 faint blobs,
+    // fewer and darker than the bright 4-layer wash). Galaxies intentionally removed.
     const nebulaSpecs = [
       {
-        seed: 1.4,
-        colorA: [0.04, 0.24, 0.48],
-        colorB: [0.22, 0.74, 0.97],
-        opacity: 0.23,
-        x: -520,
-        y: 210,
-        z: -1350,
-        scale: 1250,
+        seed: 1.7,
+        colorA: [0.03, 0.16, 0.28],
+        colorB: [0.12, 0.44, 0.58],
+        opacity: 0.15,
+        x: -360,
+        y: -120,
+        z: -1550,
+        scale: 1350,
+        parallax: 0.0005,
       },
       {
-        seed: 4.8,
-        colorA: [0.16, 0.1, 0.36],
-        colorB: [0.65, 0.55, 0.98],
-        opacity: 0.22,
-        x: 480,
-        y: -190,
-        z: -2050,
+        seed: 4.3,
+        colorA: [0.11, 0.06, 0.24],
+        colorB: [0.36, 0.23, 0.58],
+        opacity: 0.16,
+        x: 340,
+        y: 120,
+        z: -1900,
         scale: 1450,
+        parallax: 0.00035,
+      },
+      {
+        seed: 7.9,
+        colorA: [0.18, 0.08, 0.16],
+        colorB: [0.60, 0.34, 0.22],
+        opacity: 0.10,
+        x: 160,
+        y: -150,
+        z: -2150,
+        scale: 1200,
+        parallax: 0.00025,
       },
     ]
 
     const nebulae = nebulaSpecs.map((spec) => {
+      const texture = bakeNebulaTexture(gl, spec)
       const program = new Program(gl, {
         vertex: NEBULA_VERTEX,
         fragment: NEBULA_FRAGMENT,
         uniforms: {
-          uTime: { value: 0 },
-          uSeed: { value: spec.seed },
-          uColorA: { value: spec.colorA },
-          uColorB: { value: spec.colorB },
-          uOpacity: { value: spec.opacity },
+          uMap: { value: texture },
         },
         transparent: true,
         depthTest: false,
         depthWrite: false,
       })
+      program.setBlendFunc(gl.SRC_ALPHA, gl.ONE)
       const mesh = new Mesh(gl, { geometry: nebulaQuad, program })
-      mesh.scale.set(spec.scale, spec.scale * 0.72, 1)
-      return { spec, program, mesh }
+      mesh.scale.set(spec.scale, spec.scale * 0.76, 1)
+      return { spec, texture, program, mesh }
     })
 
-    // Distant objects share the nebula quad and the existing depth buffer.
-    const luminousQuad = (fragment, uniforms, depthTest = false) => {
-      const program = new Program(gl, {
+    const meteorMesh = new Mesh(gl, {
+      geometry: nebulaQuad,
+      program: new Program(gl, {
         vertex: NEBULA_VERTEX,
-        fragment,
-        uniforms,
+        fragment: meteorFragment,
+        uniforms: {
+          uAge: { value: 0 },
+          uLength: { value: 1 },
+          uBrightness: { value: 1 },
+        },
         transparent: true,
-        depthTest,
+        depthTest: true,
         depthWrite: false,
-      })
-      program.setBlendFunc(gl.ONE, gl.ONE)
-      return new Mesh(gl, { geometry: nebulaQuad, program })
-    }
-    const galaxies = [-1, 1].map((side) =>
-      luminousQuad(galaxyFragment, {
-        uTime: { value: 0 },
-        uSeed: { value: side },
-        uOpacity: { value: 0 },
       }),
-    )
-    const meteorMesh = luminousQuad(
-      meteorFragment,
-      {
-        uAge: { value: 0 },
-        uLength: { value: 1 },
-        uBrightness: { value: 1 },
-      },
-      true,
-    )
+    })
+    meteorMesh.program.setBlendFunc(gl.ONE, gl.ONE)
 
     const warpPos = new Float32Array(MAX_WARP_TRAILS * 2 * 3)
     const warpAlpha = new Float32Array(MAX_WARP_TRAILS * 2)
@@ -400,7 +473,7 @@ export default function Particles({ flight: flightRef, target, root }) {
     const warpProg = new Program(gl, {
       vertex: TRAIL_VERTEX,
       fragment: TRAIL_FRAGMENT,
-      uniforms: { uColor: { value: [0.22, 0.74, 0.97] } },
+      uniforms: { uColor: { value: [0.55, 0.84, 0.98] } },
       transparent: true,
       depthTest: true,
       depthWrite: false,
@@ -412,7 +485,7 @@ export default function Particles({ flight: flightRef, target, root }) {
       program: warpProg,
     })
 
-    let activeMeteor = null
+    const meteors = []
     let wave = null
 
     // Frame deadlines count actual draws, including skipped animation frames.
@@ -434,7 +507,7 @@ export default function Particles({ flight: flightRef, target, root }) {
       cooldown = 0,
       due = 0,
       lastPhase
-    let nextMeteorAt = 5 + Math.random() * 11
+    let nextMeteorAt = 2.2 + Math.random() * 4.5
     const pointer = { active: false, ndcX: 0, ndcY: 0, px: 0, py: 0 }
     const camAim = { x: 0, y: 0 }
     const wake = () => {
@@ -442,6 +515,7 @@ export default function Particles({ flight: flightRef, target, root }) {
         rafId = requestAnimationFrame(renderFrame)
     }
     let station
+    const zones = createSpaceZones(gl, nebulaQuad)
     const planet = makePlanet(gl, nebulaQuad, flight, target, wake)
     const resize = () => {
       width = container.clientWidth || innerWidth
@@ -563,13 +637,37 @@ export default function Particles({ flight: flightRef, target, root }) {
       adjust(now)
       if (!reduced) {
         elapsed += dt
-        if (!landed) drift += dt * 13
+        if (!landed) drift += dt * 15
       }
       const tSec = elapsed
+      // Free-scroll inertial glide when exploring open space between planets.
+      if (phase === 'HUB' && !flight.autopilot) {
+        const easeZ = reduced ? 1 : 1 - Math.exp(-dt * 4.4)
+        flight.z += (flight.targetZ - flight.z) * easeZ
+        if (Math.abs(flight.targetZ - flight.z) < 0.15) flight.z = flight.targetZ
+      }
       const skyZ = flight.z + drift + zoom * 750
       const activeSpeed = (skyZ - lastZ) / dt
       lastZ = skyZ
       const streakFactor = landed ? 0 : Math.abs(activeSpeed)
+
+      // Update continuous planet proximity (1 = beside planet, 0 = deep open space)
+      // so the UI smoothly fades into a calm deep-space drift state between worlds.
+      if (phase === 'HUB' && !flight.autopilot) {
+        const nearestSlot = Math.round(flight.z / WORLD_SPACING)
+        const dist = Math.abs(flight.z - nearestSlot * WORLD_SPACING)
+        const t = Math.min(1, Math.max(0, (dist - 360) / 420))
+        const prox = 1 - t * t * (3 - 2 * t)
+        flight.proximity = prox
+        flight.story = prox
+        host.style.setProperty('--story', prox.toFixed(3))
+        host.style.setProperty('--drift', (1 - prox).toFixed(3))
+        host.dataset.drift = prox < 0.3 ? 'open' : 'orbit'
+        onWorldChangeRef.current?.(nearestSlot, prox)
+      } else {
+        host.style.setProperty('--drift', '0')
+        host.dataset.drift = 'orbit'
+      }
       const {
         starBaseX,
         starBaseY,
@@ -589,10 +687,14 @@ export default function Particles({ flight: flightRef, target, root }) {
       }
       if (wave && (wave.age += dt) > 1.1) wave = null
       const allowRepulsion = !reduced && pointer.active && (phase === 'HUB' || phase === 'TRAVEL')
-      const targetAimX = allowRepulsion && !isMobile ? pointer.ndcX * 36 : 0
-      const targetAimY = allowRepulsion && !isMobile ? pointer.ndcY * 24 : 0
-      camAim.x += (targetAimX - camAim.x) * (1 - Math.exp(-dt * 4))
-      camAim.y += (targetAimY - camAim.y) * (1 - Math.exp(-dt * 4))
+      // Stronger cockpit look-around parallax when hovering in open deep space between planets.
+      const driftLook = phase === 'HUB' ? 1 - flight.proximity : 0
+      const aimSpanX = 42 + 48 * driftLook
+      const aimSpanY = 28 + 34 * driftLook
+      const targetAimX = allowRepulsion && !isMobile ? pointer.ndcX * aimSpanX : 0
+      const targetAimY = allowRepulsion && !isMobile ? pointer.ndcY * aimSpanY : 0
+      camAim.x += (targetAimX - camAim.x) * (1 - Math.exp(-dt * (driftLook > 0.3 ? 3.2 : 4)))
+      camAim.y += (targetAimY - camAim.y) * (1 - Math.exp(-dt * (driftLook > 0.3 ? 3.2 : 4)))
 
       const camX = Math.sin(skyZ * 0.00055) * 80 + camAim.x
       const camY = Math.cos(skyZ * 0.00042) * 48 + camAim.y
@@ -608,13 +710,13 @@ export default function Particles({ flight: flightRef, target, root }) {
       }
 
       const shortDim = Math.min(width, height)
-      const repelRadiusPx = shortDim * (isMobile ? 0.25 : 0.2)
-      const maxRepelPx = isMobile ? 76 : 126
+      const repelRadiusPx = shortDim * (isMobile ? 0.255 : 0.205)
+      const maxRepelPx = isMobile ? 84 : 138
       const tanHalfFov = Math.tan((50 * Math.PI) / 360)
 
       let trailIdx = 0
-      const showTrails = streakFactor > 140 && !reduced
-      const spring = reduced ? 1 : 1 - Math.exp(-dt * 12)
+      const showTrails = streakFactor > 120 && !reduced
+      const spring = reduced ? 1 : 1 - Math.exp(-dt * 11)
 
       for (let i = 0; i < totalStars; i++) {
         const i3 = i * 3
@@ -665,21 +767,21 @@ export default function Particles({ flight: flightRef, target, root }) {
         if (
           showTrails &&
           trailIdx < MAX_WARP_TRAILS &&
-          relZ > 80 &&
-          relZ < 1100 &&
+          relZ > 75 &&
+          relZ < 1200 &&
           Math.abs(tx - camX) < relZ * tanHalfFov * aspect &&
           Math.abs(ty - camY) < relZ * tanHalfFov
         ) {
           const w6 = trailIdx * 6
           const w2 = trailIdx * 2
-          const len = Math.min(95, streakFactor * 0.05)
+          const len = Math.min(105, streakFactor * 0.055)
           warpPos[w6] = starPos[i3]
           warpPos[w6 + 1] = starPos[i3 + 1]
           warpPos[w6 + 2] = bz
           warpPos[w6 + 3] = starPos[i3]
           warpPos[w6 + 4] = starPos[i3 + 1]
           warpPos[w6 + 5] = bz - len * Math.sign(activeSpeed)
-          const a = Math.min(0.45, (streakFactor - 140) / 1200)
+          const a = Math.min(0.46, (streakFactor - 120) / 1100)
           warpAlpha[w2] = a
           warpAlpha[w2 + 1] = 0.02
           trailIdx++
@@ -697,81 +799,86 @@ export default function Particles({ flight: flightRef, target, root }) {
       warpGeo.attributes.position.needsUpdate = true
       warpGeo.attributes.alpha.needsUpdate = true
 
-      if (!reduced && !activeMeteor && elapsed >= nextMeteorAt && !showTrails) {
-        const angle = (0.24 + Math.random() * 0.92) * (Math.random() < 0.9 ? -1 : 1)
-        const speed = Math.min(width, height) * (0.45 + Math.random() * 0.55)
-        activeMeteor = {
+      // Pooled shooting stars (up to 3 simultaneous, zero GC allocations).
+      // Spawns more often when drifting freely in open space between planets.
+      if (!reduced && meteors.length < 3 && elapsed >= nextMeteorAt && !showTrails) {
+        const angle = (0.22 + Math.random() * 0.94) * (Math.random() < 0.88 ? -1 : 1)
+        const speed = Math.min(width, height) * (0.45 + Math.random() * 0.58)
+        const inKuiper = (((flight.z % (6 * WORLD_SPACING)) + 6 * WORLD_SPACING) % (6 * WORLD_SPACING)) > 11600
+        meteors.push({
           age: 0,
-          duration: 0.55 + Math.random() * 0.75,
-          x: width * (Math.random() - 0.5) * 0.66,
-          y: height * (Math.random() - 0.38) * 0.72,
+          duration: (inKuiper ? 0.95 : 0.55) + Math.random() * 0.72,
+          x: width * (Math.random() - 0.5) * 0.72,
+          y: height * (Math.random() - 0.38) * 0.74,
           dx: Math.cos(angle) * (Math.random() < 0.5 ? -1 : 1),
           dy: Math.sin(angle),
           speed,
-          length: isMobile ? 35 + 60 * Math.random() : 60 + 120 * Math.random(),
-        }
-        meteorMesh.program.uniforms.uBrightness.value = 0.6 + 0.55 * Math.random()
-        nextMeteorAt = elapsed + 5 + 11 * Math.random()
+          length: isMobile
+            ? (inKuiper ? 55 : 35) + 55 * Math.random()
+            : (inKuiper ? 95 : 62) + 125 * Math.random(),
+          brightness: 0.58 + 0.52 * Math.random(),
+        })
+        const drifting = phase === 'HUB' && flight.proximity < 0.5
+        nextMeteorAt = elapsed + (drifting ? 1.4 + 2.2 * Math.random() : 3.8 + 5.5 * Math.random())
       }
-      if (activeMeteor) {
-        const m = activeMeteor
+      const unit = (1800 * tanHalfFov) / height
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i]
         m.age += dt / m.duration
-        const unit = (1800 * tanHalfFov) / height
-        const shift = (m.age - 0.5) * m.speed - m.length * 0.5
-        meteorMesh.rotation.z = Math.atan2(m.dy, m.dx)
-        meteorMesh.scale.set((m.length + 8) * 0.5 * unit, 5 * unit, 1)
-        meteorMesh.position.set(
-          camX + (m.x + m.dx * shift) * unit,
-          camY + (m.y + m.dy * shift) * unit,
-          camZ - 900,
-        )
-        meteorMesh.program.uniforms.uAge.value = m.age
-        meteorMesh.program.uniforms.uLength.value = m.length
-        if (m.age >= 1) activeMeteor = null
+        if (m.age >= 1) meteors.splice(i, 1)
       }
+
       renderer.setDepthMask(true)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 
+      // 1. Deep-space navy/indigo sky gradient
+      renderer.render({ scene: backdropMesh, camera, clear: false })
+
+      // 2. Multi-layer volumetric nebulae with subtle scroll parallax
       nebulae.forEach((n, idx) => {
         if (idx >= profile.clouds) return
-        n.program.uniforms.uColorB.value = idx ? n.spec.colorB : flight.world.color
-        const driftX = reduced ? 0 : Math.sin(tSec * 0.07 + idx * 2.1) * 85
-        const driftY = reduced ? 0 : Math.cos(tSec * 0.055 + idx * 1.7) * 60
-        n.mesh.position.set(camX * 0.85 + n.spec.x + driftX, camY * 0.85 + n.spec.y + driftY, camZ + n.spec.z)
-        n.mesh.rotation.z = reduced ? 0 : tSec * 0.01 * (idx % 2 === 0 ? 1 : -1)
-        n.program.uniforms.uTime.value = tSec
+        const driftX = reduced ? 0 : Math.sin(tSec * 0.065 + idx * 1.9) * 95
+        const driftY = reduced ? 0 : Math.cos(tSec * 0.05 + idx * 1.5) * 65
+        const scrollShiftX = Math.sin(skyZ * n.spec.parallax + idx * 1.7) * 260
+        const scrollShiftY = Math.cos(skyZ * n.spec.parallax * 0.8 + idx * 1.3) * 140
+        n.mesh.position.set(
+          camX * 0.82 + n.spec.x + driftX + scrollShiftX,
+          camY * 0.82 + n.spec.y + driftY + scrollShiftY,
+          camZ + n.spec.z,
+        )
+        n.mesh.rotation.z = reduced ? 0 : tSec * 0.008 * (idx % 2 === 0 ? 1 : -1)
         renderer.render({ scene: n.mesh, camera, clear: false })
       })
 
-      // Two staggered, inclined galaxies drift through the outer field.
-      // Swap to the next seeded orientation only while fully out of view.
-      galaxies.forEach((mesh, index) => {
-        if (index >= profile.galaxies) return
-        const sector = skyZ / 6700 + 0.48 + index * 0.18
-        const cycle = Math.floor(sector)
-        const progress = sector - cycle
-        const side = index ? 1 : -1
-        const seed = seeded(cycle * 41 + index * 113)
-        const h = 3300 * tanHalfFov
-        const radius = Math.min(h, h * aspect) * (index ? 0.29 : 0.47) * (0.7 + progress * 0.7)
-        // Keep each galaxy moving even when the camera is parked in orbit.
-        const driftPhase = tSec * (index ? 0.24 : 0.31) + index * 2.4 + seed
-        const x = side * (0.64 + 0.11 * (progress - 0.5) + 0.095 * Math.sin(driftPhase))
-        const y = -side * (0.69 + 0.07 * Math.sin(progress * 5 + seed) + 0.085 * Math.cos(driftPhase * 1.3))
-        mesh.position.set(camX * 0.6 + x * h * aspect, camY * 0.6 + y * h, camZ - 3300)
-        mesh.scale.set(radius, radius * (0.26 + 0.32 * seed), 1)
-        mesh.rotation.z = side * (0.26 + seed * 0.52 + 0.12 * Math.sin(driftPhase * 0.8))
-        const uniforms = mesh.program.uniforms
-        uniforms.uTime.value = tSec * (index ? -0.78 : 1)
-        uniforms.uSeed.value = seed * 12
-        uniforms.uOpacity.value = Math.min(1, progress * 5, (1 - progress) * 5) * (index ? 0.46 : 0.72)
-        renderer.render({ scene: mesh, camera, clear: false })
-      })
-
+      // 3. Stars, warp streaks, and pooled shooting stars
       renderer.render({ scene: starMesh, camera, clear: false })
       if (showTrails) renderer.render({ scene: warpMesh, camera, clear: false })
-      if (activeMeteor && !reduced) renderer.render({ scene: meteorMesh, camera, clear: false })
-      planet.draw(width, height, tSec, dt)
+      if (!reduced && meteors.length > 0) {
+        for (let i = 0; i < meteors.length; i++) {
+          const m = meteors[i]
+          const shift = (m.age - 0.5) * m.speed - m.length * 0.5
+          meteorMesh.rotation.z = Math.atan2(m.dy, m.dx)
+          meteorMesh.scale.set((m.length + 8) * 0.5 * unit, 5 * unit, 1)
+          meteorMesh.position.set(
+            camX + (m.x + m.dx * shift) * unit,
+            camY + (m.y + m.dy * shift) * unit,
+            camZ - 900,
+          )
+          meteorMesh.program.uniforms.uAge.value = m.age
+          meteorMesh.program.uniforms.uLength.value = m.length
+          meteorMesh.program.uniforms.uBrightness.value = m.brightness
+          renderer.render({ scene: meteorMesh, camera, clear: false })
+        }
+      }
+
+      // 4. Distance-culled scientific zone props (Moon debris, Hubble, Asteroid Belt,
+      //    Jupiter Io plasma torus & ions, Kuiper icy specks, Voyager 1)
+      zones.draw(camera, flight, tSec, renderer.dpr, camAim)
+
+      // 5. Real 3D multi-planet corridor pass (far-to-near, next planet visible from afar)
+      planet.draw(width, height, tSec, dt, camAim)
+
+      // 6. Space station pass when docking
       if (flight.world.station && zoom > 0.37 && (!landed || reduced || window.scrollY < height)) {
         station ??= createStation(gl)
         station.draw(flight, aspect, tSec, dt, pointer)
@@ -785,8 +892,16 @@ export default function Particles({ flight: flightRef, target, root }) {
       events.abort()
       observer.disconnect()
       station?.dispose()
+      zones.dispose()
       planet.dispose()
-      for (const mesh of [stars.starMesh, warpMesh, meteorMesh, ...galaxies, ...nebulae.map((n) => n.mesh)])
+      for (const n of nebulae) gl.deleteTexture(n.texture.texture)
+      for (const mesh of [
+        backdropMesh,
+        stars.starMesh,
+        warpMesh,
+        meteorMesh,
+        ...nebulae.map((n) => n.mesh),
+      ])
         mesh.program.remove()
       for (const geo of [stars.starGeometry, nebulaQuad, warpGeo]) geo.remove()
       canvas.remove()

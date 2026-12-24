@@ -1,4 +1,9 @@
 export const pageMeta = {
+  join: {
+    title: 'Join AWS SBG x VIT | vCloudOps',
+    description: 'Explore student teams and recruitment at AWS Student Builder Group, VIT Pune.',
+    path: '/join',
+  },
   home: {
     title: 'AWS SBG x VIT (vCloudOps) | VIT Pune Cloud & DevOps Community',
     description:

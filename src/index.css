@@ -1,18 +1,24 @@
+/*
+  Original project: ASTRAL by Felipe Henrique — Felipe H Design.
+  Source: https://felipehdesign.com/labs/astral/
+  Portfolio: https://felipehdesign.com/
+*/
+
 @import "lenis/dist/lenis.css";
 @import "tailwindcss";
 
-/* ─── CSS Custom Properties ─── */
 :root {
   --navy-deep: #050B18;
-  --navy-mid:  #0A1730;
-  --cloud-white: rgba(184, 212, 255, 0.6);
-  --glow-blue:  #8EC5FF;
-  --accent:     #4CD6FF;
-  --font-main:  'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono:  'JetBrains Mono', monospace;
+  --navy-mid: #0A1730;
+  --accent-orange: #FF9900;
+  --accent-cyan: #38BDF8;
+  --accent-blue: #3B82F6;
+  --accent-violet: #8B5CF6;
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-main: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
 }
 
-/* ─── Reset / Base ─── */
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -27,7 +33,21 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Lenis smooth scrolling rules are loaded via lenis/dist/lenis.css above */
+html.lenis, html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
 
 body {
   margin: 0;
@@ -40,9 +60,18 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   background-color: var(--navy-deep);
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* ─── Smooth Custom Scrollbar ─── */
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -56,197 +85,111 @@ body {
   background: rgba(56, 189, 248, 0.28);
   border-radius: 9999px;
   border: 2px solid #030814;
-  transition: background 0.3s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(56, 189, 248, 0.55);
 }
 
-/* Touch manipulation: removes tap delays on mobile */
 a, button, input, select, textarea {
   touch-action: manipulation;
 }
 
-/* ─── Planetary Floating & Orbital Keyframes ─── */
-@keyframes planetFloat {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(0, -14px, 0) rotate(1.2deg);
-  }
-}
-
-@keyframes planetFloatSlow {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(0, 16px, 0) rotate(-1.5deg);
-  }
-}
-
-@keyframes moonOrbit {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(10px, -12px, 0) scale(1.03);
-  }
-}
-
-@keyframes floatOrbit1 {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  33% {
-    transform: translate3d(12px, -15px, 0) rotate(3deg);
-  }
-  66% {
-    transform: translate3d(-8px, -6px, 0) rotate(-2deg);
-  }
-}
-
-@keyframes floatOrbit2 {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(-15px, 14px, 0) rotate(-4deg);
-  }
-}
-
-@keyframes floatOrbit3 {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(12px, -10px, 0) scale(1.05);
-  }
-}
-
-@keyframes floatOrbit4 {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(14px, 12px, 0) rotate(3deg);
-  }
-}
-
-@keyframes floatOrbit5 {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(-10px, -12px, 0);
-  }
-}
-
-/* ─── Celestial Star Keyframes ─── */
-@keyframes twinkle {
-  0%, 100% { opacity: 0.2; }
-  50%       { opacity: 0.95; }
-}
-
-@keyframes twinkleSoft {
-  0%, 100% { opacity: 0.18; transform: scale(0.92); }
-  50%       { opacity: 0.82; transform: scale(1.04); }
-}
-
-@keyframes twinkleSparkle {
-  0%, 100% { opacity: 0.25; transform: scale(0.85); }
-  45%, 55% { opacity: 1; transform: scale(1.25); }
-}
-
-@keyframes twinkleGlow {
-  0%, 100% { opacity: 0.35; transform: scale(0.95); }
-  50%       { opacity: 1; transform: scale(1.2); }
-}
-
-@keyframes shootingStar {
-  0% {
-    transform: translateX(0) translateY(0) rotate(35deg) scaleX(0);
-    opacity: 0;
-  }
-  5% {
-    opacity: 1;
-    transform: translateX(40px) translateY(28px) rotate(35deg) scaleX(1);
-  }
-  20% {
-    transform: translateX(280px) translateY(196px) rotate(35deg) scaleX(1.4);
-    opacity: 0.9;
-  }
-  30% {
-    transform: translateX(420px) translateY(294px) rotate(35deg) scaleX(0.4);
-    opacity: 0;
-  }
-  100% {
-    transform: translateX(420px) translateY(294px) rotate(35deg) scaleX(0);
-    opacity: 0;
-  }
-}
-
-/* ─── Bounce scroll cue ─── */
-@keyframes bounce-y {
-  0%, 100% { transform: translateY(0); }
-  50%       { transform: translateY(8px); }
-}
-
-/* ─── Pulse Glow ─── */
-@keyframes pulseDot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.85); }
-}
-
-/* ─── Deep Space Parallax Journey Keyframes ─── */
-@keyframes telemetryPulse {
-  0%, 100% {
-    opacity: 0.35;
-    transform: scale(0.9);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.35);
-  }
-}
-
-@keyframes galaxyShimmer {
-  0%, 100% {
-    opacity: 0.75;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.95;
-    transform: scale(1.03);
-  }
-}
-
-@keyframes axialRotateSlow {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-/* ─── Ultra-Glass Frosted Navbar Blur ─── */
+/* Frosted Navbar Glass */
 .nav-blur-island {
   -webkit-backdrop-filter: blur(16px) saturate(180%);
   backdrop-filter: blur(16px) saturate(180%);
   transform: translateZ(0);
 }
 
-@media (max-width: 768px) {
-  .nav-blur-island {
-    -webkit-backdrop-filter: blur(12px) saturate(160%);
-    backdrop-filter: blur(12px) saturate(160%);
+/* Pointer-following border highlight on glass panels */
+.console-panel {
+  position: relative;
+  background: rgba(6, 12, 26, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.console-panel::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    260px circle at var(--pointer-x, -200px) var(--pointer-y, -200px),
+    rgba(56, 189, 248, 0.65),
+    rgba(255, 153, 0, 0.25) 45%,
+    transparent 75%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.console-panel:hover::before {
+  opacity: 1;
+}
+
+/* Technical guide hairlines */
+.telemetry-rule {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.45), rgba(56, 189, 248, 0.08) 65%, transparent);
+}
+
+@keyframes spinCW14 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes spinCCW21 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
+@keyframes spinCW36 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes scrollLineDrop {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
   }
 }
 
-/* ─── prefers-reduced-motion: pause all heavy animations ─── */
+.logo-star-front {
+  animation: spinCW14 14s linear infinite;
+}
+
+.logo-star-rear {
+  animation: spinCCW21 21s linear infinite;
+}
+
+.logo-orbit-ring {
+  animation: spinCW36 36s linear infinite;
+}
+
+.scroll-indicator-pulse {
+  animation: scrollLineDrop 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -255,5 +198,3 @@ a, button, input, select, textarea {
     scroll-behavior: auto !important;
   }
 }
-
-

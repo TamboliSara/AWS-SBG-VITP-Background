@@ -1,21 +1,21 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 
 /**
- * useReducedMotion — returns true if the user prefers reduced motion.
- * Falls back to false on SSR / browsers without matchMedia.
+ * useReducedMotion — reactively tracks `(prefers-reduced-motion: reduce)`.
  */
 export function useReducedMotion() {
-  const ref = useRef(false)
+  const [reduced, setReduced] = useState(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  })
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    ref.current = mq.matches
-
-    const handler = (e) => { ref.current = e.matches }
-    mq.addEventListener('change', handler)
-    return () => mq.removeEventListener('change', handler)
+    const handler = (event) => setReduced(event.matches)
+    mq.addEventListener?.('change', handler)
+    return () => mq.removeEventListener?.('change', handler)
   }, [])
 
-  if (typeof window === 'undefined') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return reduced
 }

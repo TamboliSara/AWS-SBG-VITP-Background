@@ -2,7 +2,33 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/join", "destination": "/" },
-    { "source": "/apply", "destination": "/" }
+    {
+      "source": "/home",
+      "destination": "/"
+    },
+    {
+      "source": "/about",
+      "destination": "/"
+    },
+    {
+      "source": "/events",
+      "destination": "/"
+    },
+    {
+      "source": "/team",
+      "destination": "/"
+    },
+    {
+      "source": "/gallery",
+      "destination": "/"
+    },
+    {
+      "source": "/join",
+      "destination": "/"
+    },
+    {
+      "source": "/apply",
+      "destination": "/"
+    }
   ]
 }

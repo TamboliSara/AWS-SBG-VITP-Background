@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, ArrowsOutSimple } from '@phosphor-icons/react'
 import { handlePanelPointerMove } from './SectorHud'
@@ -14,13 +14,12 @@ const EVENT_PHOTOS = [
 export default function GallerySection() {
   const [selectedPhoto, setSelectedPhoto] = useState(null)
 
+  const modal = useRef(null)
   useEffect(() => {
-    if (!selectedPhoto) return undefined
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') setSelectedPhoto(null)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    if (!selectedPhoto) return
+    const el = modal.current
+    el.showModal()
+    return () => el.close()
   }, [selectedPhoto])
 
   return (
@@ -32,7 +31,7 @@ export default function GallerySection() {
       <div className="max-w-6xl mx-auto">
         <div className="text-center mb-12">
           <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-cyan-300 mb-3">
-            SECTOR 06 / MEMORY BANK
+            SECTOR 05 / MEMORY BANK
           </p>
           <h2
             className="font-display font-bold tracking-tight text-white mb-3"
@@ -86,8 +85,8 @@ export default function GallerySection() {
       {selectedPhoto &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 bg-[#020612]/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
+          <dialog ref={modal} onCancel={() => setSelectedPhoto(null)}
+            className="fixed inset-0 max-w-none max-h-none w-full h-full text-white bg-[#020612]/90 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8"
             role="dialog"
             aria-modal="true"
             aria-label={selectedPhoto.title || selectedPhoto.alt}
@@ -123,7 +122,7 @@ export default function GallerySection() {
                 <span className="font-mono text-[11px] text-slate-400">ESC to close</span>
               </figcaption>
             </figure>
-          </div>,
+          </dialog>,
           document.body
         )}
     </section>

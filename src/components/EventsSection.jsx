@@ -90,7 +90,7 @@ export default function EventsSection() {
       <div className="max-w-5xl mx-auto">
         <div className="text-center mb-12">
           <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-cyan-300 mb-3">
-            SECTOR 04 / MISSION LOG
+            SECTOR 03 / MISSION LOG
           </p>
           <h2
             className="font-display font-bold tracking-tight text-white mb-3"

@@ -144,7 +144,7 @@ export default function TeamSection() {
       <div className="max-w-6xl mx-auto">
         <div className="text-center mb-10">
           <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-cyan-300 mb-3">
-            SECTOR 05 / CREW
+            SECTOR 04 / CREW
           </p>
           <h2
             id="team-heading"

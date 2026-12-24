@@ -1,6 +1,4 @@
-import { pageMeta } from '../pageMeta'
-import { usePageMeta } from '../hooks/usePageMeta'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import {
   DeviceMobile,
   Globe,
@@ -15,10 +13,6 @@ import {
   ArrowUpRight,
   DiscordLogo,
 } from '@phosphor-icons/react'
-import { initSmoothScroll, destroySmoothScroll, scrollToTarget } from '../utils/smoothScroll'
-import SpaceBackground from '../components/SpaceBackground'
-import Navbar from '../components/Navbar'
-import Footer from '../components/Footer'
 import { handlePanelPointerMove } from '../components/SectorHud'
 
 const DOMAINS = [
@@ -43,14 +37,8 @@ const CATEGORIES = [
 ]
 
 export default function JoinPage() {
-  usePageMeta(pageMeta.join)
-  const [selectedCategory, setSelectedCategory] = useState('all')
 
-  useEffect(() => {
-    initSmoothScroll()
-    window.scrollTo(0, 0)
-    return () => destroySmoothScroll()
-  }, [])
+  const [selectedCategory, setSelectedCategory] = useState('all')
 
   const filteredDomains =
     selectedCategory === 'all'
@@ -59,17 +47,14 @@ export default function JoinPage() {
 
   return (
     <div className="relative min-h-screen bg-[#050B18] text-[#F8FAFC]">
-      <SpaceBackground interactive={false} />
-      <Navbar />
-
-      <main className="relative px-4 sm:px-6 md:px-8 max-w-6xl mx-auto z-10">
+      <div className="relative px-4 sm:px-6 md:px-8 max-w-6xl mx-auto z-10">
         <section className="flex flex-col items-center justify-center text-center min-h-[75dvh] pt-28 pb-12 max-w-3xl mx-auto">
           <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-cyan-300 mb-4">
             AWS SBG x VIT (vCloudOps) · RECRUITMENT
           </p>
-          <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-white mb-5">
+          <h2 className="font-display text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-white mb-5">
             Applications Opening Soon
-          </h1>
+          </h2>
           <p className="text-base sm:text-lg text-slate-200 leading-relaxed mb-8">
             We haven&apos;t kicked off our recruitment drive just yet, but doors open shortly. Join our Discord community to catch announcements and weekly builder workshops.
           </p>
@@ -85,7 +70,7 @@ export default function JoinPage() {
             </a>
             <button
               type="button"
-              onClick={() => scrollToTarget('#domains-grid', -85)}
+              onClick={() => document.getElementById('domains-grid').scrollIntoView()}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-white font-semibold text-sm transition-colors cursor-pointer"
             >
               <span>Explore Domains</span>
@@ -138,9 +123,7 @@ export default function JoinPage() {
             })}
           </div>
         </section>
-      </main>
-
-      <Footer />
+      </div>
     </div>
   )
 }

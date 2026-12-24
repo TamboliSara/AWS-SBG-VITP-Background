@@ -23,8 +23,12 @@ export const galaxyFragment = /* glsl */ `
     vec2 p = vUv*2.0-1.0;
     float r = length(p);
     if (r > 1.0) discard;
+    // Rotate the entire disk with bounded shear so the arms never wind up.
+    float spin = uTime * .15 + .28 * sin(uTime * .22) * (1.0-r);
+    float c = cos(spin), s = sin(spin);
+    p = mat2(c,s,-s,c)*p;
     float dust = noise(p*9.0+uSeed)*.6 + noise(p*31.0)*.28 + noise(p*93.0)*.12;
-    float angle = atan(p.y,p.x) + 4.6*log(r+.22) + uTime*.018 + uSeed;
+    float angle = atan(p.y,p.x) + 4.6*log(r+.22) + uSeed;
     float arms = .5+.5*cos(2.0*angle + dust*4.5);
     float knots = pow(hash(floor(p*180.0)), 14.0);
     float disk = (.14+arms*arms) * (.24+dust*dust*2.8+knots*1.8);
@@ -36,30 +40,17 @@ export const galaxyFragment = /* glsl */ `
   }
 `
 
-// A tapered ion trail with a compact bright head and diverging fragments.
 export const meteorFragment = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
-  uniform float uAge;
-  uniform float uSpread;
-
-  float streak(vec2 p, float len) {
-    float x = clamp(-p.x/len,0.,1.);
-    float d = length(vec2(max(p.x,0.), p.y));
-    return (exp(-d*105.) + .26*exp(-d*26.))*(1.-x)*(1.-x)
-         + 1.6*exp(-length(p)*48.);
-  }
-
+  uniform float uAge, uLength, uBrightness;
   void main() {
-    vec2 p = (vUv-vec2(.88,.5))*vec2(1.,.36);
-    float split = smoothstep(.36,.94,uAge);
-    float light = streak(p,.81);
-    for (int i=1; i<=5; i++) {
-      float k = float(i);
-      vec2 offset = vec2(-.091*k, .13*sin(k*2.4+uSpread))*split;
-      light += split*.78*streak(p-offset,.24);
-    }
-    float fade = smoothstep(0.,.14,uAge)*(1.-smoothstep(.65,1.,uAge));
-    gl_FragColor = vec4(mix(vec3(.33,.69,1.),vec3(1.),min(light,1.))*light*fade,1.);
+    vec2 point = vec2((vUv.x-1.)*(uLength+8.)+4.,(vUv.y-.5)*10.);
+    float taper = clamp(1.+point.x/uLength,0.,1.);
+    float d = length(vec2(max(0.,point.x),point.y));
+    float tail = exp(-d*d/(.15+.28*taper))+.13*exp(-d*d/2.1);
+    float head = exp(-dot(point,point)*.88);
+    float fade = smoothstep(0.,.14,uAge)*(1.-smoothstep(.62,1.,uAge));
+    gl_FragColor = vec4((vec3(.66,.81,1.)*tail*taper*taper+head)*uBrightness*fade,1.);
   }
 `

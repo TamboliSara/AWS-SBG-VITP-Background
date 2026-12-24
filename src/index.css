@@ -19,7 +19,9 @@
   --font-mono: 'JetBrains Mono', monospace;
 }
 
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -33,7 +35,8 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
-html.lenis, html.lenis body {
+html.lenis,
+html.lenis body {
   height: auto;
 }
 
@@ -91,7 +94,11 @@ body {
   background: rgba(56, 189, 248, 0.55);
 }
 
-a, button, input, select, textarea {
+a,
+button,
+input,
+select,
+textarea {
   touch-action: manipulation;
 }
 
@@ -118,13 +125,12 @@ a, button, input, select, textarea {
   inset: -1px;
   border-radius: inherit;
   padding: 1px;
-  background: radial-gradient(
-    260px circle at var(--pointer-x, -200px) var(--pointer-y, -200px),
-    rgba(56, 189, 248, 0.65),
-    rgba(255, 153, 0, 0.25) 45%,
-    transparent 75%
-  );
+  background: radial-gradient(260px circle at var(--pointer-x, -200px) var(--pointer-y, -200px),
+      rgba(56, 189, 248, 0.65),
+      rgba(255, 153, 0, 0.25) 45%,
+      transparent 75%);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
@@ -143,18 +149,33 @@ a, button, input, select, textarea {
 }
 
 @keyframes spinCW14 {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes spinCCW21 {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(-360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(-360deg);
+  }
 }
 
 @keyframes spinCW36 {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes scrollLineDrop {
@@ -162,12 +183,15 @@ a, button, input, select, textarea {
     transform: translateY(-100%);
     opacity: 0;
   }
+
   20% {
     opacity: 1;
   }
+
   80% {
     opacity: 1;
   }
+
   100% {
     transform: translateY(100%);
     opacity: 0;
@@ -191,7 +215,10 @@ a, button, input, select, textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

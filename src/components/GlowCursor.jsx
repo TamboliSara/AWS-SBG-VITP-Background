@@ -36,23 +36,8 @@ export default function GlowCursor({ children }) {
     const ctx = canvas.getContext('2d', { alpha: true })
     if (!ctx) return undefined
 
-    let width = window.innerWidth
-    let height = window.innerHeight
-    let dpr = Math.min(window.devicePixelRatio || 1, 2)
-
-    const resize = () => {
-      width = window.innerWidth
-      height = window.innerHeight
-      dpr = Math.min(window.devicePixelRatio || 1, 2)
-      canvas.width = Math.max(1, Math.floor(width * dpr))
-      canvas.height = Math.max(1, Math.floor(height * dpr))
-      canvas.style.width = `${width}px`
-      canvas.style.height = `${height}px`
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    }
-    resize()
-    window.addEventListener('resize', resize, { passive: true })
-
+    canvas.width = canvas.height = 320
+    canvas.style.width = canvas.style.height = '320px'
     const points = Array.from({ length: TRAIL_COUNT }, () => ({ x: -100, y: -100 }))
     const pointer = { x: -100, y: -100, inside: false, lastMove: 0, speed: 0 }
     let rafId = 0
@@ -89,7 +74,12 @@ export default function GlowCursor({ children }) {
 
     const render = (now) => {
       rafId = 0
-      ctx.clearRect(0, 0, width, height)
+      ctx.resetTransform()
+      ctx.clearRect(0, 0, 320, 320)
+      const x = pointer.x - 160
+      const y = pointer.y - 160
+      canvas.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
+      ctx.translate(-x, -y)
 
       if (!pointer.inside) {
         sleeping = true
@@ -152,21 +142,16 @@ export default function GlowCursor({ children }) {
 
     return () => {
       cancelAnimationFrame(rafId)
-      window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerleave', onPointerLeave)
     }
   }, [disabled, reduced])
 
-  if (disabled || reduced) {
-    return <>{children}</>
-  }
-
   return (
     <>
-      <div className="glow-cursor glow-cursor--global" aria-hidden="true">
+      {!disabled && !reduced && <div className="glow-cursor glow-cursor--global" aria-hidden="true">
         <canvas ref={canvasRef} className="glow-cursor__canvas" />
-      </div>
+      </div>}
       {children}
     </>
   )

@@ -1,184 +1,65 @@
-# Scroll-Driven Deep-Space Parallax Journey Architecture
+# Planetary navigation integration
 
-This document details the architecture, configuration, and extension guidelines for the continuous deep-space parallax journey in `vCloudOps`.
+## Route and content map
 
----
+| Orbit | Surface | World | Content |
+| --- | --- | --- | --- |
+| `/#home` | `/home` | Saturn | Engineering pillars in AboutTeaser |
+| `/#about` | `/about` | Moon | Mission in AboutTeaser |
+| `/#events` | `/events` | Mars | EventsSection and EventCalendarButton |
+| `/#team` | `/team` | Earth | TeamSection with domain selectors |
+| `/#gallery` | `/gallery` | Jupiter | GallerySection with a native image dialog |
+| `/#join` | `/join`, `/apply` | Neptune | JoinPage and domain filters |
 
-## 1. System Architecture Overview
+The root opens Saturn orbit. The old hashes `#pillars` and `#contact` select Saturn and Neptune. Production hosts must serve the SPA entry point at every surface path. The Vercel rewrites are in `vercel.json`. Keep real files under `/textures`, `/horizons`, `/gallery` and `/team-members` accessible without a rewrite.
 
-The deep-space background system extends the signature vCloudOps cosmic theme downward across all page sections (`Hero`, `AboutTeaser`, `EventsSection`, `TeamSection`, `CommunitySection`, and `Footer`). As the user scrolls, they experience a continuous journey deeper into outer space.
+## State and rendering
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                        Home.jsx Scroll Viewport                        │
-├────────────────────────────────────────────────────────────────────────┤
-│  Layer 3: Near Foreground (z = 0 to +100px, Speed: 0.35x–0.60x)         │
-│    • ClosePassPlanet (Skimming dark planetoid with razor rim light)    │
-├────────────────────────────────────────────────────────────────────────┤
-│  Layer 2: Midground (z = -100px to -200px, Speed: 0.10x–0.25x)         │
-│    • Hero Planets exit into upper orbit (0% - 18%)                     │
-│    • TerrestrialPlanet "Ares Prime" with canyon rifts (15% - 45%)      │
-│    • OrbitalProbe telemetry relay satellite (15% - 45%)                │
-│    • ChronosGasGiant with shadow-cast rings & Hyperion moon (45% - 75%)│
-│    • BinaryStars mutual barycenter pair (75% - 100%)                   │
-├────────────────────────────────────────────────────────────────────────┤
-│  Layer 1: Far Background (z = -300px to -500px, Speed: 0.02x–0.05x)    │
-│    • WebGL 3D Interactive Cosmic Starfield (OGL Shader Particles)      │
-│    • NebulaDustClouds (Cyan -> Indigo -> Ultraviolet -> Magenta Core)  │
-│    • DistantGalaxy (Barred spiral galaxy with dust lanes)              │
-│    • ShootingStars & Twinkling micro-stars                             │
-└────────────────────────────────────────────────────────────────────────┘
-```
+React Router stays mounted in App. Home reads the location and holds the selected world, transition phase and menu visibility in React. The flight ref carries continuous values between GSAP and the OGL renderer. Changing a route cancels the previous timeline. Wheel bursts are grouped using a 170 ms gap. Swipes require 38 pixels of vertical travel and a dominant vertical axis.
 
----
+- **HUB** keeps the selected planet fixed. The starfield drifts and the two galaxies follow independent paths as their spiral arms rotate. Clicks outside controls create a ripple.
+- **TRAVEL** moves along the shortest route through a cyclic list. The planet and story switch while transparent.
+- **LANDING** locks input. The heading fades during the first 250 ms. The shader then centers and enlarges the sphere, fading into the horizon and title over the rest of the 2.45 s timeline for rocky worlds. Station arrivals fly past the planet and approach a docking port instead. Saturn takes 4.2 s and includes a bank over its rings and a seeded particle pass. Jupiter and Neptune take 3.1 s.
+- **LANDED** restores document scrolling. The sky targets 12 FPS. Rocky worlds release the planet texture on landing. Station views retain one live planet behind the 3D observation window. During normal motion the texture is released once the vista scrolls fully out of view.
+- **TAKEOFF** returns to the selected orbit in 1.55 s after a surface visit or 2.1 s when undocking. An in-app landing retains its originating history entry. A direct surface visit has no in-app orbit to pop, so Take Off, Undock and Escape navigate to the matching hash. Browser Back on a direct visit follows the browser's existing history.
 
-## 2. Scroll Choreography & Narrative Staging
+Reduced motion uses a short state change with static frames. A missing or lost WebGL context uses CSS stars and a shaded texture inside the same planet button. The menu and gallery preview use native modal dialogs. Escape closes an open dialog first.
 
-The journey is parameterized along normalized document scroll progress $p \in [0.0, 1.0]$:
+## Station geometry
 
-| Phase | Scroll Range | Narrative Milestone | Key Celestial Events | Color Shift / Atmosphere |
-|---|---|---|---|---|
-| **Phase 1** | `0.00 – 0.18` | **Hero Exit** | Top-Right Moon & Bottom-Left Ocean World drift upward and exit into upper orbit at natural parallax speeds. | Signature Electric Cyan (`#38BDF8`) & Azure (`#0EA5E9`) |
-| **Phase 2** | `0.15 – 0.40` | **Inner System & Exploration** | Ares Prime (canyon/crater terrestrial world) emerges from the right edge; telemetry relay probe glides by; distant spiral galaxy emerges. | Electric Cobalt (`#2563EB`) & Indigo (`#4F46E5`) dust lanes |
-| **Phase 3** | `0.32 – 0.58` | **Deep Void & Gas Giant** | Grand Chronos Gas Giant floats into view on the left edge with multi-tier rings, atmospheric storm eye, and escort moon Hyperion. | Deep Void Ultraviolet (`#7C3AED`) & Midnight Cyan (`#0891B2`) |
-| **Phase 4** | `0.60 – 0.86` | **Close-Pass Exoplanet** | Monumental Amethyst & Neon Violet exoplanet skims the foreground right edge with volumetric retro bands and impact basins. | Royal Amethyst (`#A855F7`) & Midnight Violet (`#3B0764`) |
-| **Phase 5** | `0.82 – 1.00` | **Outer Frontier / Nebula Core** | Luminous high-density cosmic nursery; shimmering binary star pair anchors outer frontier above footer. | Radiant Cosmic Magenta (`#D946EF`) & Vivid Cyan (`#06B6D4`) |
+The existing WebGL context renders the station after the sky and planet. The station module in src/components/space/station.js batches the solar wings, light strips, hollow docking collar and observation deck into one indexed mesh. A separate perspective camera follows the shared flight progress, aligning with the tunnel before crossing its entrance. Undocking reverses this path. Only the window and deck adapt to the aspect ratio so the approach collar stays circular.
 
----
+Pointer movement shifts the camera slightly after docking. Labels, section content and controls remain in the DOM. Reduced motion skips the approach and disables pointer parallax. The mesh is created on the first station visit, reused on later visits and disposed with the renderer.
 
-## 3. Component Architecture & Props
+## Extending the experience
 
-All journey components reside under `src/components/space/` and are coordinated by `SpaceJourneyCanvas.jsx`:
+1. Add a record in `src/data/worlds.js` with a unique id, planet name, heading lines, intro, surface title, accent, spin speed and lazy React component. Use the rings flag for an inclined ring plane. Set station, approach and approachSeconds to enable an orbital visit, name its location and configure the button and timing. Order determines travel sequence and numbering.
+2. Add a local equirectangular WebP at `public/textures/<lowercase planet>.webp` and a transparent ridge at `public/horizons/<id>.webp`. Keep the top clear for the shared sky. The sphere and ring extents derive from the measured .globe element in StoryChapters. Change grid sizing in Orbit.css, never by offsetting the shader independently.
+3. Add the surface path to the host rewrites. Verify the dot row fits the narrowest viewport. Keep section content in normal document flow. Surface already supplies the main landmark, H1, Take Off control, footer and sky.
+4. Update existing events in `src/data/events.js`. Preserve the IST date fields and registration URLs. Roster changes belong in TeamSection and must pass `npm run roster:check`. Gallery captions and image paths live in GallerySection.
 
-### 1. `CelestialObject.jsx` (Core Parallax Primitive)
-Hardware-accelerated layout wrapper driving all translations, scales, rotations, and opacities strictly via GPU compositor layers.
+## Artwork
 
-- **Props:**
-  - `progress` (*MotionValue*): Document scroll progress ($0.0 \to 1.0$).
-  - `range` (*number[]*): Breakpoints `[enterStart, peakStart, peakEnd, exitEnd]`, e.g. `[0.15, 0.22, 0.38, 0.46]`.
-  - `yRange` (*number[]*): Vertical GPU translation array, e.g. `[240, 40, -60, -260]`.
-  - `xRange` (*number[]*, optional): Horizontal GPU translation array.
-  - `scaleRange` (*number[]*, optional): Scale transformation array.
-  - `rotateRange` (*number[]*, optional): Rotational transformation array (degrees).
-  - `opacityRange` (*number[]*, optional): Opacity curve (defaults to `[0, 1, 1, 0]`).
-  - `className` (*string*): Positioning utility classes (e.g. `absolute top-[28%] right-[5%]`).
-  - `style` (*CSSProperties*): Additional inline styles.
-  - `reduced` (*boolean*): Freezes all motion offsets when `prefers-reduced-motion` is active.
+The checked-in assets are ready for production. Rebuilding art is optional and separate from the Vite build.
 
-### 2. `NebulaDustClouds.jsx`
-Far-background soft multi-stop radial gradient clouds that smoothly interpolate color temperatures across the 4 stages.
+- `node scripts/render-horizons.mjs` uses Sharp and seeded terrain to render the Moon texture and six 1920 × 480 transparent WebP horizons. Station WebPs provide fallback decks when WebGL is unavailable. The background renderer supplies all stars.
+- `node scripts/generate-planet-textures.mjs` builds Earth from the [Natural Earth 1:110m land polygons](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson), with procedural oceans, land shading, ice and clouds. The [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/) place the data in the public domain. Pass a local GeoJSON path as the first argument for an offline rebuild. The remaining planet maps come from the existing repository.
 
-### 3. `DistantGalaxy.jsx`
-Far-background barred spiral galaxy featuring a starlight galactic nucleus, dual spiraling stellar arms, and inter-arm dust lanes.
+## Performance targets
 
-### 4. `TerrestrialPlanet.jsx`
-Midground terrestrial desert/canyon world "Ares Prime" with spherical terrain shading, Valles Borealis rift chasms, retro pixel crater basins, and polar ice caps.
+| Profile | Resident stars | Galaxies | Nebula layers | DPR limit | Orbit FPS target |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Low | 1,300 | 1 | 1 | 0.75 | 24 |
+| Medium | 2,450 | 2 | 1 | 1 | 30 |
+| High | 3,200 | 2 | 2 | 1.5 | 60 |
+| Ultra | 6,750 | 2 | 2 | 2 | 60 |
 
-### 5. `OrbitalProbe.jsx`
-Deep-space telemetry relay probe featuring gold MLI thermal insulation, dual deployable photovoltaic solar panels, parabolic communication dish, and a pulsing status LED beacon.
+Particles uses five deterministic cells of 700 units each and a 2,800-unit visible depth. It caps the drawing buffer at three million pixels. The quality controller samples completed render calls over 3.5 seconds in the hub and waits 10 seconds after a change. The canvas exposes the current profile in `data-quality` and the latest sample in `data-fps`. These figures count render calls. They do not measure GPU presentation time. Hidden tabs, a modal navigation menu and idle reduced-motion views suspend background work.
 
-### 6. `ChronosGasGiant.jsx`
-Large banded gas giant featuring chromatic storm belts, the "Azure Eye" storm vortex, north pole hexagonal cyclone, multi-tier rings with Cassini Division and cast shadow wedge, and orbiting moon "Hyperion".
+## Verification
 
-### 7. `ClosePassPlanet.jsx`
-Near-foreground monumental Amethyst & Neon Violet exoplanet skimming the right viewport edge. Features rich volumetric spherical radial gradients (`#FAF5FF` to `#160424`), flowing atmospheric cloud wisps in iridescent lavender, signature vCloudOps stepped retro bands (`#A855F7` to `#4C1D95`), realistically shadowed impact crater basins with delicate rim highlights, smooth day/night terminator gradient, and an elegant specular starlight crescent horizon (no harsh 360° stroke rings or googly-eye crater artifacts). Provides rich dual-tone contrast with the companion cyan moon.
+Build and preview locally. Check all six worlds at 320 × 568, 390 × 844, 740 × 360, 768 × 1024, 1024 × 768, 1280 × 800, 1366 × 768 and 1920 × 1080. Check both the sphere and the outer edge of Saturn’s rings. Test long wheel bursts, arrow keys, swipes, Enter, Escape, menu focus, gallery previews, landing from the root, direct paths, native scrolling, Back and Forward. Repeat with reduced motion and WebGL disabled.
 
-### 8. Companion Satellite Moon (`CyanIceMoon` in `SpaceBackground.jsx`)
-Volumetric companion satellite moon orbiting in upper-mid space (`top: 28%, right: 16%–26%`) with matching spherical shading, delicate impact crater basins, stepped pixel band accents, and day/night terminator shadow curve.
+For performance checks, count WebGL frames over elapsed time separately in orbit and on the surface. Verify a single canvas under .universe, one current planet texture in orbit and none after a rocky landing. Expect one active planet texture while docked with the planet visible. The cursor uses an independent 320 × 320 2D canvas. Compare post-GC JavaScript heap samples after repeated round trips. Process RAM and GPU memory require separate instrumentation.
 
-### 9. `BinaryStars.jsx`
-Outer-frontier mutual barycenter stellar pair shimmering with 4-point diffraction spikes and starlight halos.
-
-### 10. `SpaceJourneyCanvas.jsx`
-Master orchestrator component that organizes depth layers, passes viewport state, and mounts all journey entities.
-
----
-
-## 4. Parallax Driver & Scroll Synchronization
-
-- **Scroll Source**: Framer Motion's `useScroll()` tracks the smooth inertial scroll driven by Lenis and GSAP ticker synchronization (`gsap.ticker.add(lenis.raf)`).
-- **Reactive MotionValues**: `scrollYProgress` updates without triggering React component re-renders. `useTransform` computes direct GPU transforms (`translate3d(x, y, 0)`, `scale()`, `rotate()`, `opacity`) that are written directly to DOM style properties by the animation engine.
-- **Z-Index Convention**:
-  - `SpaceBackground` / `SpaceJourneyCanvas`: `z-index: 0` (with `position: fixed, inset: 0, pointer-events: none`).
-  - Page Content (`<main>`): `position: relative, z-index: 1`.
-  - Sections: Transparent/glass card containers (`backdrop-blur-xl`, `bg-[#050505]/80`, `bg-white/5`).
-  - Floating Island Navigation: `position: fixed, top-6, z-index: 50`.
-  - GlowCursor: Fixed overlay, `pointer-events: none, z-index: 50+`.
-
----
-
-## 5. Technical Constraints & Performance Engineering
-
-1. **GPU-Accelerated Compositing**:
-   - Only `transform: translate3d(...)`, `scale()`, and `opacity` are animated.
-   - `top`, `left`, `margin`, `width`, and `height` are strictly static.
-2. **Layer Containment**:
-   - `contain: paint` is applied to all background and celestial object containers to isolate browser repaint zones.
-   - `pointer-events: none` on all background layers prevents scroll or click interception.
-3. **Accessibility (`prefers-reduced-motion`)**:
-   - Handled via `useReducedMotion()` and `@media (prefers-reduced-motion: reduce)`.
-   - When motion reduction is active:
-     - Orbital paths and scroll-driven translations freeze at neutral coordinates (`translate3d(0, 0, 0)`).
-     - CSS continuous rotational tumble animations are suppressed.
-     - Static planetary positioning and visual styling are preserved.
-4. **Mobile & Tablet Budget (< 768px)**:
-   - Dynamic viewport detection (`window.innerWidth < 768`).
-   - Visual complexity is optimized for mobile (e.g. surface mare lines on close-pass planet are stripped).
-   - Planet radii and ring widths scale down automatically via Tailwind responsive classes (`sm:`, `md:`, `lg:`).
-5. **Zero Layout Shifts (CLS) & Zero Overflow**:
-   - SVGs have explicit `viewBox` coordinates and proportional sizing.
-   - Background container enforces `overflow: hidden`, `width: 100%`, and `contain: paint`, preventing horizontal scrollbars on all device viewports.
-
----
-
-## 6. How-To Guide: Adding New Space Entities & Tuning Speeds
-
-### Adding a New Celestial Entity
-
-1. **Create the Entity Component in `src/components/space/YourEntity.jsx`**:
-   ```jsx
-   import CelestialObject from './CelestialObject'
-
-   export default function YourEntity({ progress, reduced = false }) {
-     return (
-       <CelestialObject
-         progress={progress}
-         // Set the scroll window [start, peakIn, peakOut, exit]
-         range={[0.30, 0.40, 0.55, 0.65]}
-         // Set the vertical parallax distance (GPU translate3d)
-         yRange={[220, 20, -40, -240]}
-         // Optional horizontal sway
-         xRange={[40, 0, -20, -50]}
-         // Optional opacity curve
-         opacityRange={[0, 1, 1, 0]}
-         className="absolute top-[35%] left-[8%]"
-         reduced={reduced}
-       >
-         <svg viewBox="0 0 100 100" className="w-24 h-24">
-           {/* Your SVG paths & gradients here */}
-         </svg>
-       </CelestialObject>
-     )
-   }
-   ```
-
-2. **Mount the Entity in `SpaceJourneyCanvas.jsx`**:
-   Place it in the appropriate depth layer (Layer 1 Far Background, Layer 2 Midground, or Layer 3 Near Foreground):
-   ```jsx
-   import YourEntity from './YourEntity'
-
-   // Inside SpaceJourneyCanvas:
-   <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 2 }}>
-     {/* ... */}
-     <YourEntity progress={scrollYProgress} reduced={reduced} />
-   </div>
-   ```
-
-### Tuning Parallax Speeds
-
-Parallax speed is controlled by the ratio of vertical translation (`yRange`) to scroll range (`range`):
-- **Far Background (0.02x – 0.05x)**: Translation of $\Delta y \approx 60\text{px} - 120\text{px}$ over a large range ($\Delta p \approx 0.50$).
-- **Midground (0.10x – 0.25x)**: Translation of $\Delta y \approx 400\text{px} - 550\text{px}$ across an active range ($\Delta p \approx 0.30$).
-- **Near Foreground (0.35x – 0.60x)**: Translation of $\Delta y \approx 700\text{px} - 900\text{px}$ across an active range ($\Delta p \approx 0.25$).
-
-Adjust `yRange` and `range` in any entity to accelerate or decelerate its drift through the viewport.
+Visual inspiration and original attribution remain with [ASTRAL](https://felipehdesign.com/labs/astral/) by [Felipe Henrique, Felipe H Design](https://felipehdesign.com/).

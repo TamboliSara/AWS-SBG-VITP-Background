@@ -228,9 +228,9 @@ const TRAIL_FRAGMENT = /* glsl */ `
 const MAX_WARP_TRAILS = 150
 
 const profiles = [
-  { name: 'low', count: 340, fps: 24, cap: 0.75, clouds: 2 },
-  { name: 'medium', count: 650, fps: 30, cap: 1, clouds: 3 },
-  { name: 'high', count: 880, fps: 60, cap: 1.5, clouds: 3 },
+  { name: 'low', count: 420, fps: 30, cap: 1, clouds: 2 },
+  { name: 'medium', count: 720, fps: 45, cap: 1.25, clouds: 3 },
+  { name: 'high', count: 960, fps: 60, cap: 1.5, clouds: 3 },
   { name: 'ultra', count: 1600, fps: 60, cap: 2, clouds: 3 },
 ]
 
@@ -352,13 +352,18 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
     let renderer
     try {
       if (
-        !canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false }) &&
-        !canvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false })
+        !canvas.getContext('webgl2', { alpha: false, antialias: true, premultipliedAlpha: false }) &&
+        !canvas.getContext('webgl', { alpha: false, antialias: true, premultipliedAlpha: false })
       ) {
         host.classList.add('fallback')
         return
       }
-      renderer = new Renderer({ canvas, dpr: 1, alpha: false, antialias: false })
+      renderer = new Renderer({
+        canvas,
+        dpr: Math.min(devicePixelRatio || 1, 1.5),
+        alpha: false,
+        antialias: true,
+      })
       if (!renderer.gl) throw new Error('WebGL unavailable')
     } catch {
       host.classList.add('fallback')
@@ -490,7 +495,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
     let wave = null
 
     // Frame deadlines count actual draws, including skipped animation frames.
-    let level = innerWidth < 600 || navigator.hardwareConcurrency <= 4 ? 0 : 1
+    let level = innerWidth < 600 || navigator.hardwareConcurrency <= 4 ? 1 : 2
     let profile = profiles[level]
     let stars = createStars(gl, profile.count, 1)
     let width,
@@ -523,7 +528,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
       height = container.clientHeight || innerHeight
       aspect = width / height
       isMobile = width < 768 || matchMedia('(pointer:coarse)').matches
-      renderer.dpr = Math.min(devicePixelRatio, profile.cap, Math.sqrt(3000000 / (width * height)))
+      renderer.dpr = Math.min(devicePixelRatio || 1, profile.cap, Math.sqrt(4500000 / (width * height)))
       renderer.setSize(width, height)
       stars.starProgram.uniforms.uDpr.value = renderer.dpr
       camera.perspective({ aspect })

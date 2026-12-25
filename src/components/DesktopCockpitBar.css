@@ -1,0 +1,424 @@
+/* Slim single-row brushed-titanium cockpit console for desktop/laptop views.
+   Automatically hidden on mobile portrait and hidden on planets via .hub. */
+.desktop-cockpit {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  height: calc(var(--base) - 5px);
+  padding: 0 max(22px, var(--side));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(10px, 1.4vw, 22px);
+  font-family: var(--mono, 'JetBrains Mono', monospace);
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.02) 0px,
+      rgba(255, 255, 255, 0.02) 1px,
+      rgba(0, 0, 0, 0.065) 1px,
+      rgba(0, 0, 0, 0.065) 2px
+    ),
+    linear-gradient(180deg, #2a303a 0%, #191d24 46%, #111419 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 -3px 16px rgba(0, 0, 0, 0.68);
+}
+
+.dc-rivet {
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: radial-gradient(circle at 35% 35%, #b8c4d2 0%, #444d59 52%, #0e1116 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 1px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+.dc-rl { left: 8px; }
+.dc-rr { right: 8px; }
+
+.dc-divider {
+  width: 1px;
+  height: 26px;
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.78);
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Left: Beveled metallic navigation keys */
+.dc-keys {
+  display: flex;
+  align-items: center;
+  gap: clamp(5px, 0.6vw, 8px);
+  flex: 0 0 auto;
+}
+
+.dc-key {
+  position: relative;
+  height: 28px;
+  min-width: clamp(50px, 5vw, 68px);
+  padding: 0 9px 2px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #b7c6d8;
+  font: 600 clamp(9px, 0.72vw, 10px)/1 var(--mono, 'JetBrains Mono', monospace);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #323945 0%, #1d222b 58%, #151920 100%);
+  border: 1px solid rgba(182, 198, 218, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 2px 4px rgba(0, 0, 0, 0.68);
+  transition: color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.dc-key:hover {
+  color: #ffffff;
+  border-color: rgba(205, 222, 240, 0.4);
+}
+
+.dc-key:active {
+  transform: translateY(1px);
+}
+
+.dc-key.is-active {
+  color: #ffffff;
+  border-color: rgba(255, 178, 72, 0.46);
+  background: linear-gradient(180deg, #2a303b 0%, #161a21 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.7),
+    0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.dc-led {
+  position: absolute;
+  bottom: 3px;
+  width: 18px;
+  height: 2px;
+  border-radius: 99px;
+  background: transparent;
+}
+
+.dc-key.is-active .dc-led {
+  background: #ffaa33;
+  box-shadow: 0 0 8px rgba(255, 170, 51, 0.95);
+}
+
+/* Center: Recessed LCD Land button + Rotary knob + Tick-scale slider */
+.dc-mid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 1.1vw, 16px);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dc-lcd {
+  height: 28px;
+  flex: 0 1 285px;
+  min-width: 165px;
+  padding: 0 10px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #070b11 0%, #0d1622 100%);
+  border: 1px solid rgba(118, 152, 184, 0.36);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.92),
+    inset 0 0 10px rgba(103, 200, 235, 0.08),
+    0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: border-color 0.16s ease;
+}
+
+.dc-lcd:hover {
+  border-color: rgba(125, 211, 252, 0.62);
+}
+
+.dc-lcd:active {
+  transform: translateY(1px);
+}
+
+.dc-lcd-text {
+  color: #c8ecf8;
+  font: 600 9.5px/1 var(--mono, 'JetBrains Mono', monospace);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.dc-lcd-arrow {
+  color: #7dd3fc;
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.dc-lcd-track {
+  flex: 1;
+  min-width: 36px;
+  height: 5px;
+  border-radius: 2px;
+  background: rgba(125, 211, 252, 0.12);
+  border: 1px solid rgba(125, 211, 252, 0.2);
+  overflow: hidden;
+}
+
+.dc-lcd-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #38bdf8, #8ce3f5);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+}
+
+/* Rotary knurled metallic audio knob */
+.dc-knob {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 50%, #090c11 58%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.dc-knob-ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1px solid rgba(160, 178, 198, 0.18);
+  pointer-events: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dc-knob.is-on .dc-knob-ring {
+  border-color: rgba(125, 211, 252, 0.68);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.36);
+}
+
+.dc-knob-dial {
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  position: relative;
+  background: conic-gradient(
+    from 0deg,
+    #1e232a 0deg,
+    #8894a2 55deg,
+    #232933 115deg,
+    #a1adb9 185deg,
+    #262c36 250deg,
+    #707b88 310deg,
+    #1e232a 360deg
+  );
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.24),
+    0 2px 5px rgba(0, 0, 0, 0.72);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dc-knob-mark {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 2px;
+  height: 5px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: #8aa0b8;
+}
+
+.dc-knob.is-on .dc-knob-mark {
+  background: #7dd3fc;
+  box-shadow: 0 0 5px #38bdf8;
+}
+
+/* Tick-scaled horizontal volume slider */
+.dc-slider-wrap {
+  flex: 0 0 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dc-ticks {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 11px;
+  height: 5px;
+}
+
+.dc-ticks span {
+  width: 1px;
+  height: 3px;
+  background: rgba(188, 204, 224, 0.34);
+}
+
+.dc-ticks span.mid {
+  height: 5px;
+  background: rgba(188, 204, 224, 0.56);
+}
+
+.dc-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dc-sign {
+  color: #9bb0c8;
+  font-size: 9px;
+  line-height: 1;
+  width: 7px;
+  text-align: center;
+}
+
+.dc-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+.dc-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #06080c, #18202c);
+  border: 1px solid rgba(170, 190, 210, 0.22);
+}
+
+.dc-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #b5c2cf 0%, #56606e 48%, #262c35 100%);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.dc-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 99px;
+  background: #0a0f16;
+  border: 1px solid rgba(170, 190, 210, 0.22);
+}
+
+.dc-slider::-moz-range-thumb {
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #b5c2cf 0%, #56606e 48%, #262c35 100%);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+}
+
+/* Right: Circular brushed metal share & social buttons */
+.dc-socials {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dc-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #c9d6e6;
+  background: linear-gradient(180deg, #323946 0%, #171b22 100%);
+  border: 1px solid rgba(182, 198, 218, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 2px 4px rgba(0, 0, 0, 0.65);
+  transition: color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.dc-icon-btn:hover {
+  color: #ffffff;
+  border-color: rgba(125, 211, 252, 0.45);
+}
+
+.dc-icon-btn:active {
+  transform: translateY(1px);
+}
+
+.dc-check {
+  font-size: 11px;
+  color: #7dd3fc;
+}
+
+/* Slightly tighter spacing on narrower laptops (761px - 1080px) */
+@media (max-width: 1080px) {
+  .desktop-cockpit {
+    padding: 0 16px;
+    gap: 8px;
+  }
+  .dc-key {
+    min-width: 0;
+    padding: 0 7px 2px;
+    letter-spacing: 0.06em;
+  }
+  .dc-lcd {
+    min-width: 132px;
+    flex-basis: 210px;
+  }
+  .dc-slider-wrap {
+    flex: 0 0 66px;
+  }
+  .dc-icon-btn {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* Hide desktop cockpit bar on mobile portrait (MobileCockpitNav takes over there) */
+@media (max-width: 760px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  .desktop-cockpit {
+    display: none;
+  }
+}
+
+/* Compact desktop bar on short mobile landscape screens */
+@media (max-height: 500px) and (orientation: landscape) {
+  .dc-slider-wrap,
+  .dc-divider {
+    display: none;
+  }
+  .dc-icon-btn {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-knob-dial,
+  .dc-knob-ring,
+  .dc-key,
+  .dc-lcd,
+  .dc-icon-btn {
+    transition: none !important;
+  }
+}

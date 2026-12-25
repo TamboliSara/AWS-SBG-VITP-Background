@@ -857,49 +857,50 @@ const PROP_FRAGMENT = /* glsl */ `
     float rimAmp = 0.28;
 
     if (vKind > 0.5 && vKind < 1.5) {
-      // Brushed aerospace aluminum / thermal silver with subtle seam lines
-      float seam = smoothstep(0.47, 0.50, abs(fract(vLocal.z * 2.5) - 0.5));
-      float brushed = 0.94 + 0.06 * sin(vLocal.z * 68.0 + vLocal.x * 24.0);
-      base = vec3(0.73, 0.78, 0.85) * brushed * (1.0 - seam * 0.20);
-      specPow = 54.0;
-      specAmp = 0.72;
-      rimAmp = 0.34;
+      // Crisp brushed aerospace aluminum / thermal silver with sharp seam lines
+      float seam = smoothstep(0.45, 0.495, abs(fract(vLocal.z * 2.8) - 0.5));
+      float brushed = 0.92 + 0.08 * sin(vLocal.z * 78.0 + vLocal.x * 28.0);
+      base = vec3(0.78, 0.83, 0.90) * brushed * (1.0 - seam * 0.28);
+      specPow = 68.0;
+      specAmp = 0.92;
+      rimAmp = 0.46;
     } else if (vKind > 1.5 && vKind < 2.5) {
-      // High-res dual-scale photovoltaic solar cells + silver busbars
-      vec2 cellUv = vLocal.xz * 7.5;
+      // High-res dual-scale photovoltaic solar cells + crisp silver busbars
+      vec2 cellUv = vLocal.xz * 8.5;
       vec2 cellId = floor(cellUv);
       vec2 cellF = abs(fract(cellUv) - 0.5);
-      float cellBorder = smoothstep(0.42, 0.48, max(cellF.x, cellF.y));
-      float microBus = smoothstep(0.42, 0.49, abs(fract(vLocal.x * 30.0) - 0.5));
-      float varTone = 0.88 + 0.24 * hash21(cellId);
-      vec3 silicon = vec3(0.035, 0.13, 0.38) * varTone;
-      silicon += vec3(0.04, 0.09, 0.22) * pow(1.0 - max(0.0, dot(n, eye)), 2.2);
-      base = mix(silicon, vec3(0.55, 0.74, 0.96), max(cellBorder * 0.85, microBus * 0.35));
-      specPow = 72.0;
-      specAmp = 0.95;
-      rimCol = vec3(0.38, 0.74, 1.0);
-      rimAmp = 0.42;
+      float cellBorder = smoothstep(0.40, 0.47, max(cellF.x, cellF.y));
+      float microBus = smoothstep(0.40, 0.48, abs(fract(vLocal.x * 34.0) - 0.5));
+      float varTone = 0.84 + 0.30 * hash21(cellId);
+      vec3 silicon = vec3(0.03, 0.15, 0.46) * varTone;
+      silicon += vec3(0.05, 0.12, 0.28) * pow(1.0 - max(0.0, dot(n, eye)), 2.0);
+      base = mix(silicon, vec3(0.66, 0.84, 1.0), max(cellBorder * 0.92, microBus * 0.45));
+      specPow = 84.0;
+      specAmp = 1.15;
+      rimCol = vec3(0.46, 0.80, 1.0);
+      rimAmp = 0.54;
     } else if (vKind > 2.5 && vKind < 3.5) {
-      // Crinkled gold Kapton MLI foil (faceted micro-normal perturbation)
+      // Crinkled gold Kapton MLI foil (sharp faceted micro-normal perturbation)
       vec3 crinkle = vec3(
-        sin(vLocal.x * 37.0 + vLocal.z * 23.0),
-        cos(vLocal.y * 41.0 - vLocal.x * 19.0),
-        sin(vLocal.z * 33.0 + vLocal.y * 29.0)
+        sin(vLocal.x * 41.0 + vLocal.z * 27.0),
+        cos(vLocal.y * 45.0 - vLocal.x * 23.0),
+        sin(vLocal.z * 37.0 + vLocal.y * 31.0)
       );
-      n = normalize(n + crinkle * 0.18);
-      float groove = 0.92 + 0.08 * sin(length(vLocal.yz) * 58.0);
-      base = vec3(0.95, 0.71, 0.23) * groove;
-      specPow = 42.0;
-      specAmp = 0.92;
-      rimCol = vec3(1.0, 0.82, 0.42);
-      rimAmp = 0.32;
+      n = normalize(n + crinkle * 0.24);
+      float groove = 0.88 + 0.12 * sin(length(vLocal.yz) * 64.0);
+      base = vec3(0.98, 0.74, 0.24) * groove;
+      specPow = 54.0;
+      specAmp = 1.12;
+      rimCol = vec3(1.0, 0.84, 0.44);
+      rimAmp = 0.44;
     } else if (vKind > 3.5 && vKind < 4.5) {
-      // Satin white ceramic HGA dish with subtle concentric rib bands
-      float rib = smoothstep(0.42, 0.50, abs(fract(length(vLocal.xy) * 3.8) - 0.5));
-      base = vec3(0.89, 0.92, 0.96) * (1.0 - rib * 0.10);
-      specPow = 18.0;
-      specAmp = 0.22;
-      ambient = 0.15;
+      // Satin white ceramic HGA dish with crisp concentric rib bands
+      float rib = smoothstep(0.40, 0.49, abs(fract(length(vLocal.xy) * 4.2) - 0.5));
+      base = vec3(0.93, 0.96, 1.0) * (1.0 - rib * 0.16);
+      specPow = 28.0;
+      specAmp = 0.34;
+      ambient = 0.17;
+      rimAmp = 0.36;
     } else if (vKind > 4.5 && vKind < 5.5) {
       // Pulsing amber-red navigation beacon
       float pulse = 0.45 + 0.55 * sin(uTime * 3.6);
@@ -1366,7 +1367,7 @@ export function createSpaceZones(gl, quadGeo) {
           camera.position.z - hubbleDz,
         )
         hubbleMesh.rotation.set(0.28 + Math.sin(time * 0.14) * 0.08, -0.58 + time * 0.06, -0.22)
-        hubbleMesh.scale.set(11.5, 11.5, 11.5)
+        hubbleMesh.scale.set(14, 14, 14)
         propProg.uniforms.uOpacity.value = fade
         gl.renderer.render({ scene: hubbleMesh, camera, clear: false })
       }
@@ -1383,7 +1384,7 @@ export function createSpaceZones(gl, quadGeo) {
           camera.position.z - relayDz,
         )
         relaySatMesh.rotation.set(0.32 + Math.sin(time * 0.12) * 0.07, -0.45 + time * 0.08, 0.18)
-        relaySatMesh.scale.set(7.5, 7.5, 7.5)
+        relaySatMesh.scale.set(9.5, 9.5, 9.5)
         propProg.uniforms.uOpacity.value = fade
         gl.renderer.render({ scene: relaySatMesh, camera, clear: false })
       }
@@ -1400,7 +1401,7 @@ export function createSpaceZones(gl, quadGeo) {
           camera.position.z - voyagerDz,
         )
         voyagerMesh.rotation.set(0.24 + Math.sin(time * 0.11) * 0.06, 0.52 + time * 0.045, 0.16)
-        voyagerMesh.scale.set(9.5, 9.5, 9.5)
+        voyagerMesh.scale.set(12.5, 12.5, 12.5)
         propProg.uniforms.uOpacity.value = fade
         gl.renderer.render({ scene: voyagerMesh, camera, clear: false })
       }

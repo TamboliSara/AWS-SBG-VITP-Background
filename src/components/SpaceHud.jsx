@@ -5,17 +5,14 @@ import {
   InstagramLogo,
   DiscordLogo,
   Cloud,
-  SpeakerHigh,
-  SpeakerSlash,
-  ShareNetwork,
   X,
 } from '@phosphor-icons/react'
 import { worlds } from '../data/worlds'
 import { ambientAudio } from '../utils/ambientAudio'
-import { ScrambleText } from './ScrambleText'
-import MagneticButton from './MagneticButton'
 import ProximityCircle from './ProximityCircle'
 import MobileCockpitNav from './MobileCockpitNav'
+import DesktopCockpitBar from './DesktopCockpitBar'
+import DesktopWindshield from './DesktopWindshield'
 
 const SOCIALS = [
   { icon: GithubLogo, label: 'GitHub', href: 'https://github.com/AWS-SBG-VITP' },
@@ -79,11 +76,8 @@ export function Socials() {
   )
 }
 
-const sectors = ['Outer reaches', 'The nebulae', 'Deep space', 'Beyond the light']
-
 export default function SpaceHud({ world, flight, go, land, phase, menu, setMenu }) {
   const dialog = useRef(null)
-  const distance = useRef(null)
   const [audio, setAudio] = useState(ambientAudio.isPlaying)
   const [cockpitOpen, setCockpitOpen] = useState(false)
   const shareTimer = useRef()
@@ -93,16 +87,6 @@ export default function SpaceHud({ world, flight, go, land, phase, menu, setMenu
     if (menu) dialog.current.showModal()
     else dialog.current.close()
   }, [menu])
-  useEffect(() => {
-    const update = () => {
-      const au = Math.round(128 + flight.current.z * 0.04)
-      const value = 'Flight — ' + (au < 0 ? '−' : '+') + String(Math.abs(au)).padStart(4, '0') + ' AU'
-      if (distance.current.textContent !== value) distance.current.textContent = value
-    }
-    update()
-    const timer = setInterval(update, 150)
-    return () => clearInterval(timer)
-  }, [flight])
   const handleShare = async () => {
     const shareData = {
       title: 'AWS SBG x VIT (vCloudOps)',
@@ -133,25 +117,12 @@ export default function SpaceHud({ world, flight, go, land, phase, menu, setMenu
     else setMenu(true)
   }
 
-  const sector = world.index % sectors.length
   return (
     <>
       <header className="controls">
         <button className="brand" onClick={() => go(worlds[0])} aria-label="AWS SBG × VIT home">
           <AnimatedStarLogo /> AWS <b>SBG</b> <small>×</small> <em>VIT</em>
         </button>
-        <nav aria-label="Destinations">
-          {worlds.slice(1).map((w) => (
-            <MagneticButton
-              key={w.id}
-              aria-label={w.id}
-              aria-current={w === world ? 'page' : undefined}
-              onClick={() => go(w)}
-            >
-              <ScrambleText text={w.id.toUpperCase()} />
-            </MagneticButton>
-          ))}
-        </nav>
         <button
           className="squares"
           aria-label={cockpitOpen ? 'Close menu' : 'Open menu'}
@@ -164,52 +135,24 @@ export default function SpaceHud({ world, flight, go, land, phase, menu, setMenu
           <i />
         </button>
       </header>
+      <DesktopWindshield />
       <div className="frame" aria-hidden="true">
         <i />
         <i />
         <i />
         <i />
       </div>
-      <aside aria-hidden="true">
-        <span>vCloudOps / Deep field · Scan 07 / 04:28</span>
-        <span>Trajectory / Open space · AZ 248.06 / EL 17.82</span>
-      </aside>
-      <Socials />
-      <div className="dots">
-        {worlds.map((w) => (
-          <button
-            key={w.id}
-            onClick={() => go(w)}
-            aria-label={'Travel to ' + w.planet + ' / ' + w.id}
-            aria-current={world === w ? 'step' : undefined}
-          />
-        ))}
-      </div>
-      <footer className="instruments">
-        <div>
-          <span>
-            0{sector + 1} / {sectors[sector]}
-          </span>
-          <br />
-          <span ref={distance} />
-        </div>
-        <div className="guide">
-          <span>Scroll</span>
-          <span>Swipe</span> to explore
-        </div>
-        <div className="tools">
-          <ProximityCircle aria-label="Share link" onClick={handleShare}>
-            {shareCopied ? '✓' : <ShareNetwork size={17} />}
-          </ProximityCircle>
-          <ProximityCircle
-            aria-label="Ambient sound"
-            aria-pressed={audio}
-            onClick={() => setAudio(ambientAudio.toggle())}
-          >
-            {audio ? <SpeakerHigh size={18} /> : <SpeakerSlash size={18} />}
-          </ProximityCircle>
-        </div>
-      </footer>
+      <DesktopCockpitBar
+        world={world}
+        flight={flight}
+        go={go}
+        land={land}
+        audio={audio}
+        onToggleAudio={() => setAudio(ambientAudio.toggle())}
+        socials={SOCIALS}
+        onShare={handleShare}
+        shareCopied={shareCopied}
+      />
       <MobileCockpitNav
         world={world}
         flight={flight}

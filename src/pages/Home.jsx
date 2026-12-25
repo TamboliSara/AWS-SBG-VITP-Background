@@ -232,7 +232,7 @@ export default function Home() {
       if (
         e.ctrlKey ||
         menu ||
-        e.target.closest?.('.mobile-cockpit') ||
+        e.target.closest?.('.mobile-cockpit, .desktop-cockpit') ||
         flight.phase === 'LANDED' ||
         flight.phase === 'LANDING' ||
         flight.phase === 'TAKEOFF'
@@ -247,7 +247,7 @@ export default function Home() {
     const start = (e) => {
       touchY =
         !menu &&
-        !e.target.closest?.('.mobile-cockpit') &&
+        !e.target.closest?.('.mobile-cockpit, .desktop-cockpit') &&
         (flight.phase === 'HUB' || flight.phase === 'TRAVEL') &&
         e.touches.length === 1
           ? e.touches[0].clientY

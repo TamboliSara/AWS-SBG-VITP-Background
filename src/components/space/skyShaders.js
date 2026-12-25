@@ -33,36 +33,36 @@ export const meteorFragment = /* glsl */ `
     float taper = clamp(1.0 + point.x / max(uLength, 1.0), 0.0, 1.0);
     float d = length(vec2(max(0.0, point.x), point.y));
 
-    // Incandescent razor core + wide atmospheric ionized plasma sheath + round spark flecks
-    float coreLine = exp(-d * d / (0.09 + 0.18 * taper));
-    float sheath = 0.32 * exp(-d * d / (1.45 + 2.1 * taper));
-    vec2 sUv = vec2((point.x - uAge * 110.0) * 0.52, point.y * 1.5);
+    // Incandescent razor core + crisp atmospheric ionized plasma sheath + pinpoint spark flecks
+    float coreLine = exp(-d * d / (0.065 + 0.14 * taper));
+    float sheath = 0.36 * exp(-d * d / (1.15 + 1.75 * taper));
+    vec2 sUv = vec2((point.x - uAge * 110.0) * 0.58, point.y * 1.6);
     vec2 sCell = floor(sUv);
-    float sDot = exp(-dot(fract(sUv) - 0.5, fract(sUv) - 0.5) * 24.0);
-    float embers = smoothstep(0.76, 0.98, hash12(sCell)) * sDot * exp(-abs(point.y) * 0.82) * (1.0 - taper * 0.35) * taper;
+    float sDot = exp(-dot(fract(sUv) - 0.5, fract(sUv) - 0.5) * 30.0);
+    float embers = smoothstep(0.74, 0.98, hash12(sCell)) * sDot * exp(-abs(point.y) * 0.88) * (1.0 - taper * 0.3) * taper;
 
     // uKind < 0.5: Crisp astronomical white-cyan shooting star
     // uKind >= 0.5: Subtle pale magnesium-gold meteor (restrained, photorealistic)
     float isWarm = step(0.5, uKind);
-    vec3 headTint = vec3(1.0, 0.985, 0.96);
-    vec3 plasmaMid = mix(vec3(0.68, 0.88, 1.0), vec3(0.98, 0.82, 0.62), isWarm);
-    vec3 tailCool = mix(vec3(0.42, 0.52, 0.92), vec3(0.76, 0.44, 0.24), isWarm);
-    vec3 emberColor = mix(vec3(0.86, 0.94, 1.0), vec3(1.0, 0.82, 0.56), isWarm);
-    vec3 tailColor = mix(tailCool, plasmaMid, smoothstep(0.10, 0.78, taper));
+    vec3 headTint = vec3(1.0, 0.99, 0.97);
+    vec3 plasmaMid = mix(vec3(0.74, 0.92, 1.0), vec3(1.0, 0.85, 0.65), isWarm);
+    vec3 tailCool = mix(vec3(0.46, 0.58, 0.96), vec3(0.82, 0.48, 0.26), isWarm);
+    vec3 emberColor = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.86, 0.60), isWarm);
+    vec3 tailColor = mix(tailCool, plasmaMid, smoothstep(0.08, 0.72, taper));
 
-    // Razor-fine incandescent head + subtle pinhole star flare
-    float head = exp(-dot(point, point) * 1.05);
-    float headHalo = 0.22 * exp(-dot(point, point) * 0.16);
-    float crossSpike = (exp(-abs(point.y) * 8.0) * exp(-abs(point.x) * 0.42) +
-                        exp(-abs(point.x) * 6.5) * exp(-abs(point.y) * 0.85)) * 0.28;
+    // Razor-fine incandescent head + crisp pinhole star flare
+    float head = exp(-dot(point, point) * 1.25);
+    float headHalo = 0.26 * exp(-dot(point, point) * 0.19);
+    float crossSpike = (exp(-abs(point.y) * 10.0) * exp(-abs(point.x) * 0.45) +
+                        exp(-abs(point.x) * 8.0) * exp(-abs(point.y) * 0.95)) * 0.34;
 
     float edgeFade = smoothstep(0.0, 0.16, 1.0 - abs(vUv.y - 0.5) * 2.0);
-    float fade = smoothstep(0.0, 0.10, uAge) * (1.0 - smoothstep(0.65, 1.0, uAge)) * edgeFade;
+    float fade = smoothstep(0.0, 0.09, uAge) * (1.0 - smoothstep(0.68, 1.0, uAge)) * edgeFade;
 
     vec3 col =
-      (tailColor * (coreLine * 0.95 + sheath * 0.55) * taper * taper) +
-      (headTint * (head * 1.25 + headHalo + crossSpike)) +
-      (emberColor * embers * 0.45);
+      (tailColor * (coreLine * 1.18 + sheath * 0.62) * taper * taper) +
+      (headTint * (head * 1.45 + headHalo + crossSpike)) +
+      (emberColor * embers * 0.55);
 
     gl_FragColor = vec4(col * uBrightness * fade, 1.0);
   }

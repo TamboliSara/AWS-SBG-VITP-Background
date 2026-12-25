@@ -32,16 +32,23 @@ const fragment = /* glsl */ `
   void main() {
     vec3 n = normalize(vNormal);
     vec3 eye = normalize(vView);
+    if (dot(n, eye) < 0.) n = -n;
     vec3 light = normalize(vec3(.72,.83,.4));
+    vec3 fillLight = normalize(vec3(-.55,-.65,.3));
     float key = max(.0,dot(n,light));
+    float fill = max(.0,dot(n,fillLight));
     float rim = pow(1.-max(0.,dot(n,eye)),3.);
-    float shine = pow(max(0.,dot(n,normalize(light+eye))),24.);
-    vec3 alloy = mix(vec3(.085,.115,.17),vec3(.47,.55,.64),clamp(kind,0.,1.));
-    vec3 col = alloy*(.32+.75*key)+accent*(.13*rim+.4*shine);
+    float shine = pow(max(0.,dot(n,normalize(light+eye))),42.);
+    float panel = smoothstep(.46,.5,abs(fract(vLocal.z*1.4)-.5));
+    float brushed = .94 + .06*sin(vLocal.z*40.+vLocal.x*18.);
+    vec3 alloy = mix(vec3(.085,.115,.17),vec3(.56,.64,.74),clamp(kind,0.,1.)) * brushed * (1.-panel*.18);
+    vec3 col = alloy*(.26+.82*key) + vec3(.14,.25,.42)*fill*.28 + accent*(.18*rim+.48*shine);
     if (kind>1.5) {
-      vec2 cell = abs(fract(vLocal.xy*vec2(1.2,2.4))-.5);
-      col = mix(vec3(.035,.105,.255),vec3(.34,.49,.65),smoothstep(.46,.49,max(cell.x,cell.y)));
-      col += .44*shine;
+      vec2 cell = abs(fract(vLocal.xy*vec2(2.4,4.8))-.5);
+      vec2 sub = abs(fract(vLocal.xy*vec2(9.6,4.8))-.5);
+      vec3 silicon = vec3(.028,.11,.31) + vec3(.04,.08,.2)*rim;
+      col = mix(silicon,vec3(.48,.68,.92),max(smoothstep(.43,.49,max(cell.x,cell.y)), smoothstep(.46,.495,sub.x)*.35));
+      col = col*(.35+.75*key) + vec3(.95,.98,1.)*pow(max(0.,dot(n,normalize(light+eye))),64.)*.72;
     }
     if (kind>2.5) col = accent*(.94+.06*sin(time*2.4+vLocal.z)) + vec3(.08);
     if (kind>3.5) col = vec3(1.,.15,.04)*(.65+.35*sin(time*4.));

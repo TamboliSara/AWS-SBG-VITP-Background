@@ -15,6 +15,7 @@ import { ambientAudio } from '../utils/ambientAudio'
 import { ScrambleText } from './ScrambleText'
 import MagneticButton from './MagneticButton'
 import ProximityCircle from './ProximityCircle'
+import MobileCockpitNav from './MobileCockpitNav'
 
 const SOCIALS = [
   { icon: GithubLogo, label: 'GitHub', href: 'https://github.com/AWS-SBG-VITP' },
@@ -80,10 +81,11 @@ export function Socials() {
 
 const sectors = ['Outer reaches', 'The nebulae', 'Deep space', 'Beyond the light']
 
-export default function SpaceHud({ world, flight, go, menu, setMenu }) {
+export default function SpaceHud({ world, flight, go, land, phase, menu, setMenu }) {
   const dialog = useRef(null)
   const distance = useRef(null)
   const [audio, setAudio] = useState(ambientAudio.isPlaying)
+  const [cockpitOpen, setCockpitOpen] = useState(false)
   const shareTimer = useRef()
   useEffect(() => () => clearTimeout(shareTimer.current), [])
   const [shareCopied, setShareCopied] = useState(false)
@@ -123,6 +125,14 @@ export default function SpaceHud({ world, flight, go, menu, setMenu }) {
     } catch {}
   }
 
+  const handleMenuButton = () => {
+    const isMobilePortrait = window.matchMedia(
+      '(max-width: 760px) and (orientation: portrait), (max-aspect-ratio: 4/5)',
+    ).matches
+    if (isMobilePortrait) setCockpitOpen((v) => !v)
+    else setMenu(true)
+  }
+
   const sector = world.index % sectors.length
   return (
     <>
@@ -142,7 +152,12 @@ export default function SpaceHud({ world, flight, go, menu, setMenu }) {
             </MagneticButton>
           ))}
         </nav>
-        <button className="squares" aria-label="Open menu" onClick={() => setMenu(true)}>
+        <button
+          className="squares"
+          aria-label={cockpitOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={cockpitOpen || menu}
+          onClick={handleMenuButton}
+        >
           <i />
           <i />
           <i />
@@ -195,6 +210,20 @@ export default function SpaceHud({ world, flight, go, menu, setMenu }) {
           </ProximityCircle>
         </div>
       </footer>
+      <MobileCockpitNav
+        world={world}
+        flight={flight}
+        go={go}
+        land={land}
+        phase={phase}
+        open={cockpitOpen}
+        setOpen={setCockpitOpen}
+        audio={audio}
+        onToggleAudio={() => setAudio(ambientAudio.toggle())}
+        socials={SOCIALS}
+        onShare={handleShare}
+        shareCopied={shareCopied}
+      />
       <dialog ref={dialog} aria-label="Destinations" onCancel={() => setMenu(false)}>
         <button aria-label="Close menu" onClick={() => setMenu(false)}>
           <X size={24} />

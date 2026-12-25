@@ -1,0 +1,460 @@
+/* Mobile brushed-titanium cockpit navbar. Hidden on desktop and automatically hidden on planets via .hub */
+.mobile-cockpit {
+  display: none;
+}
+
+@media (max-width: 760px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  .mobile-cockpit {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    pointer-events: none;
+    font-family: var(--mono, 'JetBrains Mono', monospace);
+  }
+
+  .cockpit-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 4, 10, 0.36);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .mobile-cockpit.is-open .cockpit-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Expandable control panel — GPU-composited slide-up tucked cleanly inside the window rails */
+  .cockpit-deck {
+    position: relative;
+    z-index: 2;
+    padding: 0 14px calc(var(--base) + 6px);
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+    transform-origin: bottom center;
+    pointer-events: none;
+    transition:
+      opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mobile-cockpit.is-open .cockpit-deck {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    pointer-events: auto;
+  }
+
+  .cockpit-plate {
+    position: relative;
+    border-radius: 12px;
+    padding: 10px 10px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background:
+      repeating-linear-gradient(
+        0deg,
+        rgba(255, 255, 255, 0.018) 0px,
+        rgba(255, 255, 255, 0.018) 1px,
+        rgba(0, 0, 0, 0.05) 1px,
+        rgba(0, 0, 0, 0.05) 2px
+      ),
+      linear-gradient(180deg, rgba(39, 45, 55, 0.94) 0%, rgba(19, 23, 29, 0.96) 52%, rgba(13, 16, 21, 0.97) 100%);
+    border: 1px solid rgba(176, 194, 214, 0.26);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.8),
+      0 14px 36px rgba(0, 0, 0, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  /* Tiny machined corner rivets */
+  .cockpit-rivet {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #9ca9b8 0%, #3b424d 55%, #12151a 100%);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+  }
+  .cockpit-rivet.r-tl { left: 5px; top: 5px; }
+  .cockpit-rivet.r-tr { right: 5px; top: 5px; }
+  .cockpit-rivet.r-bl { left: 5px; bottom: 5px; }
+  .cockpit-rivet.r-br { right: 5px; bottom: 5px; }
+
+  /* Row 1: LCD Land Screen + Rotary Knob + Volume Slider */
+  .cockpit-instruments {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cockpit-lcd {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    padding: 6px 9px 7px;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: left;
+    background: linear-gradient(180deg, #070b11 0%, #0d1520 100%);
+    border: 1px solid rgba(118, 152, 184, 0.34);
+    box-shadow:
+      inset 0 2px 6px rgba(0, 0, 0, 0.9),
+      inset 0 0 10px rgba(103, 200, 235, 0.08),
+      0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+
+  .cockpit-lcd:active {
+    transform: translateY(1px);
+  }
+
+  .cockpit-lcd-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .cockpit-lcd-label {
+    color: #c9ecf8;
+    font: 600 9.5px/1 var(--mono, 'JetBrains Mono', monospace);
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cockpit-lcd-arrow {
+    color: #7dd3fc;
+    font-size: 11px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .cockpit-lcd-track {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 3px;
+    border-radius: 99px;
+    background: rgba(125, 211, 252, 0.14);
+    overflow: hidden;
+  }
+
+  .cockpit-lcd-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    background: linear-gradient(90deg, #38bdf8, #a5f3fc);
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+  }
+
+  /* Knurled metallic rotary knob (audio mute/play toggle) */
+  .cockpit-knob {
+    position: relative;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: radial-gradient(circle at 50% 50%, #090b0f 58%, rgba(255, 255, 255, 0.08) 100%);
+    box-shadow:
+      inset 0 2px 4px rgba(0, 0, 0, 0.9),
+      0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+
+  .cockpit-knob-ring {
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    border: 1px solid rgba(160, 178, 198, 0.16);
+    pointer-events: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .cockpit-knob.is-on .cockpit-knob-ring {
+    border-color: rgba(125, 211, 252, 0.65);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.38);
+  }
+
+  .cockpit-knob-dial {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    position: relative;
+    background:
+      conic-gradient(
+        from 0deg,
+        #1e232a 0deg,
+        #7f8b99 55deg,
+        #232933 115deg,
+        #9aa6b4 185deg,
+        #262c36 250deg,
+        #6d7886 310deg,
+        #1e232a 360deg
+      );
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      inset 0 1px 2px rgba(255, 255, 255, 0.25),
+      0 3px 6px rgba(0, 0, 0, 0.72);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .cockpit-knob-mark {
+    position: absolute;
+    left: 50%;
+    top: 3px;
+    width: 2px;
+    height: 6px;
+    margin-left: -1px;
+    border-radius: 2px;
+    background: #8aa0b8;
+  }
+
+  .cockpit-knob.is-on .cockpit-knob-mark {
+    background: #7dd3fc;
+    box-shadow: 0 0 6px #38bdf8;
+  }
+
+  /* Tick-scaled horizontal slider */
+  .cockpit-slider-wrap {
+    flex: 0 0 82px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cockpit-ticks {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 0 12px;
+    height: 6px;
+  }
+
+  .cockpit-ticks span {
+    width: 1px;
+    height: 4px;
+    background: rgba(188, 204, 224, 0.34);
+  }
+
+  .cockpit-ticks span.mid {
+    height: 6px;
+    background: rgba(188, 204, 224, 0.56);
+  }
+
+  .cockpit-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .cockpit-sign {
+    color: #9bb0c8;
+    font-size: 9px;
+    line-height: 1;
+    width: 7px;
+    text-align: center;
+  }
+
+  .cockpit-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 14px;
+    background: transparent;
+    cursor: pointer;
+    margin: 0;
+  }
+
+  .cockpit-slider::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 99px;
+    background: linear-gradient(180deg, #06080c, #18202c);
+    border: 1px solid rgba(170, 190, 210, 0.22);
+  }
+
+  .cockpit-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 9px;
+    height: 15px;
+    margin-top: -7px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #aebbc9 0%, #56606e 48%, #262c35 100%);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.8);
+  }
+
+  .cockpit-slider::-moz-range-track {
+    height: 3px;
+    border-radius: 99px;
+    background: #0a0f16;
+    border: 1px solid rgba(170, 190, 210, 0.22);
+  }
+
+  .cockpit-slider::-moz-range-thumb {
+    width: 9px;
+    height: 15px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #aebbc9 0%, #56606e 48%, #262c35 100%);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+  }
+
+  /* Recessed metallic seam */
+  .cockpit-seam {
+    height: 1px;
+    background: rgba(0, 0, 0, 0.72);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+    margin: 0 -2px;
+  }
+
+  /* Row 2: Tactile beveled navigation keys */
+  .cockpit-keys {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  @media (max-width: 340px) {
+    .cockpit-keys {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .cockpit-key {
+    position: relative;
+    height: 34px;
+    padding: 0 2px 3px;
+    border-radius: 5px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #c2d1e2;
+    font: 600 clamp(7.5px, 2.15vw, 9px)/1 var(--mono, 'JetBrains Mono', monospace);
+    letter-spacing: 0.04em;
+    background: linear-gradient(180deg, #323945 0%, #1d222a 55%, #161a21 100%);
+    border: 1px solid rgba(182, 198, 218, 0.2);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 2px 3px rgba(0, 0, 0, 0.72);
+    transition: color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  }
+
+  .cockpit-key:active {
+    transform: translateY(1px);
+  }
+
+  .cockpit-key.is-active {
+    color: #ffffff;
+    border-color: rgba(255, 178, 72, 0.42);
+    background: linear-gradient(180deg, #2b313c 0%, #171b22 100%);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.65),
+      0 1px 2px rgba(0, 0, 0, 0.7);
+  }
+
+  .cockpit-led {
+    position: absolute;
+    bottom: 4px;
+    width: 14px;
+    height: 2px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .cockpit-key.is-active .cockpit-led {
+    background: #ffaa33;
+    box-shadow: 0 0 8px rgba(255, 170, 51, 0.9);
+  }
+
+  /* Row 3: Telemetry + share + circular metal socials */
+  .cockpit-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .cockpit-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    font-size: 8.5px;
+    letter-spacing: 0.11em;
+    line-height: 1.25;
+  }
+
+  .cockpit-sector {
+    color: var(--cockpit-accent, #ffaa33);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cockpit-au {
+    color: #8ea5c0;
+    white-space: nowrap;
+  }
+
+  .cockpit-social-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .cockpit-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: #c9d6e6;
+    background: linear-gradient(180deg, #2f3642 0%, #171b22 100%);
+    border: 1px solid rgba(182, 198, 218, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 2px 4px rgba(0, 0, 0, 0.65);
+  }
+
+  .cockpit-icon-btn:active {
+    transform: translateY(1px);
+  }
+
+  .cockpit-close-btn {
+    color: #ffb266;
+    border-color: rgba(255, 178, 102, 0.28);
+  }
+
+  .cockpit-check {
+    font-size: 11px;
+    color: #7dd3fc;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cockpit-backdrop,
+  .cockpit-deck,
+  .cockpit-knob-dial,
+  .cockpit-knob-ring {
+    transition: none !important;
+  }
+}

@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 import { Renderer, Camera, Geometry, Program, Mesh, Texture } from 'ogl'
 import { createStation } from './space/station'
 import { createSpaceZones } from './space/spaceZones'
-import { makePlanet } from './space/planet'
+import { makePlanets } from './space/Planets'
 import { CELL_SIZE, STAR_DEPTH, WORLD_SPACING } from '../utils/spaceCamera'
 import { backdropFragment, meteorFragment } from './space/skyShaders'
 import './Particles.css'
@@ -456,6 +456,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
           uAge: { value: 0 },
           uLength: { value: 1 },
           uBrightness: { value: 1 },
+          uKind: { value: 0 },
         },
         transparent: true,
         depthTest: true,
@@ -507,7 +508,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
       cooldown = 0,
       due = 0,
       lastPhase
-    let nextMeteorAt = 2.2 + Math.random() * 4.5
+    let nextMeteorAt = 0.7 + Math.random() * 1.1
     const pointer = { active: false, ndcX: 0, ndcY: 0, px: 0, py: 0 }
     const camAim = { x: 0, y: 0 }
     const wake = () => {
@@ -516,7 +517,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
     }
     let station
     const zones = createSpaceZones(gl, nebulaQuad)
-    const planet = makePlanet(gl, nebulaQuad, flight, target, wake)
+    const planets = makePlanets(gl, nebulaQuad, flight, target, wake)
     const resize = () => {
       width = container.clientWidth || innerWidth
       height = container.clientHeight || innerHeight
@@ -799,27 +800,29 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
       warpGeo.attributes.position.needsUpdate = true
       warpGeo.attributes.alpha.needsUpdate = true
 
-      // Pooled shooting stars (up to 3 simultaneous, zero GC allocations).
-      // Spawns more often when drifting freely in open space between planets.
-      if (!reduced && meteors.length < 3 && elapsed >= nextMeteorAt && !showTrails) {
-        const angle = (0.22 + Math.random() * 0.94) * (Math.random() < 0.88 ? -1 : 1)
-        const speed = Math.min(width, height) * (0.45 + Math.random() * 0.58)
+      // Pooled shooting stars & fiery bolides (up to 5 simultaneous, zero GC allocations).
+      // Spawns lively streaks while drifting freely and tasteful occasional fireballs near planets.
+      if (!reduced && meteors.length < 5 && elapsed >= nextMeteorAt && !showTrails) {
+        const angle = (0.18 + Math.random() * 0.88) * (Math.random() < 0.82 ? -1 : 1)
+        const speed = Math.min(width, height) * (0.62 + Math.random() * 0.72)
         const inKuiper = (((flight.z % (6 * WORLD_SPACING)) + 6 * WORLD_SPACING) % (6 * WORLD_SPACING)) > 11600
+        const isWarm = Math.random() < 0.22
         meteors.push({
           age: 0,
-          duration: (inKuiper ? 0.95 : 0.55) + Math.random() * 0.72,
-          x: width * (Math.random() - 0.5) * 0.72,
-          y: height * (Math.random() - 0.38) * 0.74,
+          duration: (inKuiper ? 1.05 : 0.72) + Math.random() * 0.65,
+          x: width * (Math.random() - 0.5) * 0.82,
+          y: height * (Math.random() - 0.34) * 0.76,
           dx: Math.cos(angle) * (Math.random() < 0.5 ? -1 : 1),
           dy: Math.sin(angle),
           speed,
           length: isMobile
-            ? (inKuiper ? 55 : 35) + 55 * Math.random()
-            : (inKuiper ? 95 : 62) + 125 * Math.random(),
-          brightness: 0.58 + 0.52 * Math.random(),
+            ? (inKuiper ? 58 : 42) + 58 * Math.random()
+            : (inKuiper ? 105 : 78) + 140 * Math.random(),
+          brightness: 0.62 + 0.42 * Math.random(),
+          kind: isWarm ? 1 : 0,
         })
         const drifting = phase === 'HUB' && flight.proximity < 0.5
-        nextMeteorAt = elapsed + (drifting ? 1.4 + 2.2 * Math.random() : 3.8 + 5.5 * Math.random())
+        nextMeteorAt = elapsed + (drifting ? 1.0 + 1.4 * Math.random() : 2.1 + 2.4 * Math.random())
       }
       const unit = (1800 * tanHalfFov) / height
       for (let i = meteors.length - 1; i >= 0; i--) {
@@ -858,7 +861,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
           const m = meteors[i]
           const shift = (m.age - 0.5) * m.speed - m.length * 0.5
           meteorMesh.rotation.z = Math.atan2(m.dy, m.dx)
-          meteorMesh.scale.set((m.length + 8) * 0.5 * unit, 5 * unit, 1)
+          meteorMesh.scale.set((m.length + 20) * 0.5 * unit, 9 * unit, 1)
           meteorMesh.position.set(
             camX + (m.x + m.dx * shift) * unit,
             camY + (m.y + m.dy * shift) * unit,
@@ -867,6 +870,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
           meteorMesh.program.uniforms.uAge.value = m.age
           meteorMesh.program.uniforms.uLength.value = m.length
           meteorMesh.program.uniforms.uBrightness.value = m.brightness
+          meteorMesh.program.uniforms.uKind.value = m.kind
           renderer.render({ scene: meteorMesh, camera, clear: false })
         }
       }
@@ -876,7 +880,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
       zones.draw(camera, flight, tSec, renderer.dpr, camAim)
 
       // 5. Real 3D multi-planet corridor pass (far-to-near, next planet visible from afar)
-      planet.draw(width, height, tSec, dt, camAim)
+      planets.draw(width, height, tSec, dt, camAim)
 
       // 6. Space station pass when docking
       if (flight.world.station && zoom > 0.37 && (!landed || reduced || window.scrollY < height)) {
@@ -893,7 +897,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
       observer.disconnect()
       station?.dispose()
       zones.dispose()
-      planet.dispose()
+      planets.dispose()
       for (const n of nebulae) gl.deleteTexture(n.texture.texture)
       for (const mesh of [
         backdropMesh,

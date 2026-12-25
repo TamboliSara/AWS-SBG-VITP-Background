@@ -229,7 +229,14 @@ export default function Home() {
       }
     }
     const wheel = (e) => {
-      if (e.ctrlKey || menu || flight.phase === 'LANDED' || flight.phase === 'LANDING' || flight.phase === 'TAKEOFF')
+      if (
+        e.ctrlKey ||
+        menu ||
+        e.target.closest?.('.mobile-cockpit') ||
+        flight.phase === 'LANDED' ||
+        flight.phase === 'LANDING' ||
+        flight.phase === 'TAKEOFF'
+      )
         return
       e.preventDefault()
       releaseAutopilot()
@@ -239,7 +246,10 @@ export default function Home() {
     }
     const start = (e) => {
       touchY =
-        !menu && (flight.phase === 'HUB' || flight.phase === 'TRAVEL') && e.touches.length === 1
+        !menu &&
+        !e.target.closest?.('.mobile-cockpit') &&
+        (flight.phase === 'HUB' || flight.phase === 'TRAVEL') &&
+        e.touches.length === 1
           ? e.touches[0].clientY
           : null
     }
@@ -266,7 +276,10 @@ export default function Home() {
         document.querySelector('dialog[open]')
       )
         return
-      if (e.key === 'Escape') takeoff()
+      if (e.key === 'Escape') {
+        if (document.querySelector('[data-cockpit-open="true"]')) return
+        takeoff()
+      }
       if (flightRef.current.phase !== 'HUB' || e.target.closest('input,textarea,select')) return
       if (e.key.startsWith('Arrow')) {
         e.preventDefault()
@@ -295,7 +308,7 @@ export default function Home() {
     <div ref={root} className="flight" data-phase={phase} style={{ '--accent': world.accent }}>
       <SpaceBackground flight={flightRef} target={target} root={root} onWorldChange={onWorldChange} />
       <div className="hub" inert={phase !== 'HUB'}>
-        <SpaceHud {...{ world, flight: flightRef, go, menu, setMenu }} />
+        <SpaceHud {...{ world, flight: flightRef, go, land, phase, menu, setMenu }} />
         <StoryChapters {...{ world, setHover, target, land }} />
       </div>
       {!inSpace && <Surface world={world} takeoff={takeoff} ready={phase === 'LANDED'} />}

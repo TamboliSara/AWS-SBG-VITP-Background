@@ -7,6 +7,19 @@ class AmbientAudioEngine {
     this.chordTimer = null
     this.oscillators = []
     this.isPlaying = false
+    this.volume = 0.7
+  }
+
+  _targetGain() {
+    return Math.max(0.0001, this.volume * 0.34)
+  }
+
+  setVolume(value) {
+    this.volume = Math.min(1, Math.max(0, Number(value) || 0))
+    if (!this.ctx || !this.masterGain || !this.isPlaying) return
+    const now = this.ctx.currentTime
+    this.masterGain.gain.cancelScheduledValues(now)
+    this.masterGain.gain.setTargetAtTime(this._targetGain(), now, 0.04)
   }
 
   _buildImpulse(ctx, seconds = 2.6) {
@@ -103,7 +116,7 @@ class AmbientAudioEngine {
     const now = this.ctx.currentTime
     this.masterGain.gain.cancelScheduledValues(now)
     this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now)
-    this.masterGain.gain.exponentialRampToValueAtTime(0.24, now + 1.1)
+    this.masterGain.gain.exponentialRampToValueAtTime(this._targetGain(), now + 1.1)
     this.isPlaying = true
     return true
   }

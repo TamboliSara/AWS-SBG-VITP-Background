@@ -10,7 +10,7 @@
   - Hides itself and restores the native cursor over interactive controls.
 */
 
-import React, { Suspense, useEffect, useMemo, useRef } from 'react'
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
@@ -24,6 +24,12 @@ export const ROCKET_MODEL_PATH = '/models/rocket.glb'
 
 // Size of the rocket in world units (keep small so it never hides what you're pointing at)
 export const ROCKET_SCALE = 0.085
+// Phones in landscape have a short viewport: scale the ship up so it stays clearly visible.
+export const ROCKET_SCALE_LANDSCAPE = 0.14
+
+// Camera shared by both R3F canvases (also used to project the flame tip onto screen pixels).
+export const CAMERA_Z = 8
+export const CAMERA_FOV = 45
 
 // Rest orientation (radians). Chase-camera view: behind & ~30° above the ship.
 // Model forward is +Z (nose/prongs) per glb bounds (max Z = nose end).
@@ -66,10 +72,12 @@ export const SCROLL_DECAY = 4 // how quickly thrust dies down when scrolling slo
 
 // Flame visuals (model-space). Ship length ~9.2 units (bounds z: -3.078..6.124).
 export const SHIP_LENGTH = 9.2
-export const FLAME_MAX_LENGTH = SHIP_LENGTH * 0.44 // never more than 44% of ship length at full speed (~25% longer than before)
-export const FLAME_SLOW_LENGTH = SHIP_LENGTH * 0.19 // ~19% of ship length when scrolling slowly (scaled up proportionally)
-export const FLAME_WIDTH_FACTOR = 0.42 // nozzle-radius multiplier => slightly narrower than nozzle, tapering to a point (~10% wider than before)
-export const FLAME_MAX_BRIGHTNESS = 0.85 // max flame opacity/brightness (ship must remain clearly visible)
+export const FLAME_MAX_LENGTH = SHIP_LENGTH * 0.55 // ~25% longer than the previous 0.44 at full thrust
+export const FLAME_SLOW_LENGTH = SHIP_LENGTH * 0.22 // small flame still visible at slow scroll
+export const FLAME_WIDTH_FACTOR = 1.0 // base radius ≈ nozzle radius (base width ≈ nozzle width)
+export const FLAME_GLOW_WIDTH_FACTOR = 1.28 // tight additive halo around the flame
+export const FLAME_GLOW_LENGTH_FACTOR = 1.04
+export const FLAME_MAX_BRIGHTNESS = 1.0 // bright core; ship stays clearly visible
 export const FLAME_IGNITE_SEC = 0.1 // ignites quickly
 export const FLAME_DECAY_SEC = 0.4 // dies down more slowly
 export const FLAME_FLICKER_AMOUNT = 0.08 // length flicker ±8%
@@ -161,7 +169,7 @@ function damp(a, b, lambda, dt) {
    Flame (attached to a nozzle)
    Points straight out the BACK of the ship along its own tail axis (-Z in model space).
    Rotates with the ship because it's inside the ship group.
-   Blue colors kept. Size/motion driven by scroll speed (0..1).
+   Orange colors kept. Size/motion driven by forward scroll speed (0..1) only.
    ──────────────────────────────────────────────────────────── */
 function flickerNoise(t, seed) {
   // cheap layered noise (no texture): a few incommensurate sines
@@ -175,10 +183,12 @@ function flickerNoise(t, seed) {
 
 function EngineFlame({ position, radius = 0.3, powerRef, reduced }) {
   const group = useRef()
+  const glow = useRef()
   const outer = useRef()
   const mid = useRef()
   const core = useRef()
   const light = useRef()
+  const glowMat = useRef()
   const outerMat = useRef()
   const midMat = useRef()
   const coreMat = useRef()
@@ -206,19 +216,24 @@ function EngineFlame({ position, radius = 0.3, powerRef, reduced }) {
     // Flicker changes length by only about 8%.
     const flick = 1 + n * FLAME_FLICKER_AMOUNT
 
-    // Length: 0 when idle, ~19% ship length when scrolling slowly, never more than 44% at full speed.
-    const slowMix = smoothstep(0.0, 0.35, p)
-    const fullMix = smoothstep(0.35, 1.0, p)
+    // Length: 0 when idle, ~22% ship length when scrolling slowly, 55% at full thrust.
+    const slowMix = smoothstep(0.0, 0.22, p)
+    const fullMix = smoothstep(0.22, 1.0, p)
     const baseLen = lerp(0, FLAME_SLOW_LENGTH, slowMix) + lerp(0, FLAME_MAX_LENGTH - FLAME_SLOW_LENGTH, fullMix)
     const len = Math.min(FLAME_MAX_LENGTH, baseLen * flick)
 
-    // Width: slightly narrower than the nozzle, tapering to a point. Glow stays tight.
-    const r = Math.max(0.04, radius * FLAME_WIDTH_FACTOR * (0.9 + 0.15 * p))
+    // Base about as wide as the nozzle, tapering to a thin point at the far end.
+    const r = Math.max(0.04, radius * FLAME_WIDTH_FACTOR * (0.92 + 0.08 * p))
 
+    if (glow.current) {
+      const rg = r * FLAME_GLOW_WIDTH_FACTOR
+      const lg = len * FLAME_GLOW_LENGTH_FACTOR
+      glow.current.scale.set(rg, Math.max(0.001, lg), rg)
+      glow.current.position.set(0, 0, -lg / 2)
+    }
     if (outer.current) {
-      // Tapered cone: wide base at nozzle, tip pointing backward along tail axis (-Z).
-      // ConeGeometry height is along local Y; rotation [PI/2,0,0] maps local Y -> -Z.
-      // Scale Y by length (tail axis) and X/Z by radius.
+      // ConeGeometry apex is at local +Y, base at -Y. rotation [-PI/2,0,0] maps
+      // apex -> -Z (thin far tip) and base -> +Z (wide end at the nozzle).
       outer.current.scale.set(r, Math.max(0.001, len), r)
       outer.current.position.set(0, 0, -len / 2)
     }
@@ -234,18 +249,34 @@ function EngineFlame({ position, radius = 0.3, powerRef, reduced }) {
       core.current.scale.set(r2, Math.max(0.001, l2), r2)
       core.current.position.set(0, 0, -l2 / 2)
     }
-    // Keep glow/brightness controlled so the yellow core stays readable and the ship remains visible.
-    const bright = FLAME_MAX_BRIGHTNESS * p
-    if (outerMat.current) outerMat.current.opacity = Math.min(0.5, bright * 0.5)     // deep orange-red tips
-    if (midMat.current) midMat.current.opacity = Math.min(0.52, bright * 0.56)       // orange middle
-    if (coreMat.current) coreMat.current.opacity = Math.min(0.6, bright * 0.66)      // pale yellow core
-    if (light.current) light.current.intensity = p * 0.75
+    // Bright even at slow scroll; capped so additive layers never wash out the ship.
+    const bright = FLAME_MAX_BRIGHTNESS * smoothstep(0.0, 0.15, p)
+    if (glowMat.current) glowMat.current.opacity = Math.min(0.2, bright * 0.2)
+    if (outerMat.current) outerMat.current.opacity = Math.min(0.55, bright * 0.5)  // deep orange-red tips
+    if (midMat.current) midMat.current.opacity = Math.min(0.72, bright * 0.66)     // orange middle
+    if (coreMat.current) coreMat.current.opacity = Math.min(0.92, bright * 0.9)    // pale yellow core
+    if (light.current) light.current.intensity = p * 0.9
   })
 
   return (
     <group ref={group} position={position}>
+      {/* tight additive glow around the flame */}
+      <mesh ref={glow} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+        <coneGeometry args={[1, 1, 12, 1, false]} />
+        <meshBasicMaterial
+          ref={glowMat}
+          color={FLAME_GLOW_COLOR}
+          transparent
+          opacity={0}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          depthTest={false}
+          side={THREE.FrontSide}
+          toneMapped={false}
+        />
+      </mesh>
       {/* outer flame: wide at nozzle, tapers to a point, points straight back (-Z) */}
-      <mesh ref={outer} rotation={[Math.PI / 2, 0, 0]} renderOrder={2}>
+      <mesh ref={outer} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
         <coneGeometry args={[1, 1, 12, 1, false]} />
         <meshBasicMaterial
           ref={outerMat}
@@ -260,7 +291,7 @@ function EngineFlame({ position, radius = 0.3, powerRef, reduced }) {
         />
       </mesh>
       {/* orange middle layer */}
-      <mesh ref={mid} rotation={[Math.PI / 2, 0, 0]} renderOrder={3}>
+      <mesh ref={mid} rotation={[-Math.PI / 2, 0, 0]} renderOrder={3}>
         <coneGeometry args={[1, 1, 12, 1, false]} />
         <meshBasicMaterial
           ref={midMat}
@@ -275,7 +306,7 @@ function EngineFlame({ position, radius = 0.3, powerRef, reduced }) {
         />
       </mesh>
       {/* hot core (pale yellow) */}
-      <mesh ref={core} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
+      <mesh ref={core} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
         <coneGeometry args={[1, 1, 12, 1, false]} />
         <meshBasicMaterial
           ref={coreMat}
@@ -443,13 +474,16 @@ function RocketPlaceholder() {
   )
 }
 
-function RocketRig({ pointerNdc, modeRef, reduced }) {
+function RocketRig({ pointerNdc, modeRef, reduced, scale = ROCKET_SCALE, mobile = false }) {
   const group = useRef()
   const ship = useRef()
-  const { viewport, camera } = useThree()
+  const { viewport, camera, gl } = useThree()
 
   // Precompute nose offset in world-ish local units (scaled) so the nose tip sits on the pointer.
-  const noseOffset = useMemo(() => new THREE.Vector3(NOSE_TIP_LOCAL.x, NOSE_TIP_LOCAL.y, NOSE_TIP_LOCAL.z).multiplyScalar(ROCKET_SCALE), [])
+  const noseOffset = useMemo(
+    () => new THREE.Vector3(NOSE_TIP_LOCAL.x, NOSE_TIP_LOCAL.y, NOSE_TIP_LOCAL.z).multiplyScalar(scale),
+    [scale],
+  )
   // Reused scratch objects to avoid per-frame allocations/GC pressure.
   const tmpEuler = useRef(new THREE.Euler())
   const tmpQuat = useRef(new THREE.Quaternion())
@@ -471,8 +505,19 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
       const pf = planetFlight.current
       const g = group.current
       if (!g) return
-      // convert target screen point to world at z=0 plane
-      const ndc = new THREE.Vector3((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1, 0.5)
+      // Convert target screen point to world at z=0 plane using the canvas's own rect
+      // (visualViewport offset/size on iPhone, not window.innerHeight / layout viewport).
+      const rect = gl.domElement.getBoundingClientRect?.()
+      const vv = window.visualViewport
+      const left = rect && rect.width > 0 ? rect.left : (vv?.offsetLeft ?? 0)
+      const top = rect && rect.height > 0 ? rect.top : (vv?.offsetTop ?? 0)
+      const width = rect && rect.width > 0 ? rect.width : (vv?.width ?? window.innerWidth)
+      const height = rect && rect.height > 0 ? rect.height : (vv?.height ?? window.innerHeight)
+      const ndc = new THREE.Vector3(
+        ((clientX - left) / width) * 2 - 1,
+        -((clientY - top) / height) * 2 + 1,
+        0.5,
+      )
       ndc.unproject(camera)
       const dir = ndc.sub(camera.position).normalize()
       // intersect plane z=0
@@ -497,7 +542,7 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
       delete window.__rocketFlyTo
       delete window.__rocketCancelFlight
     }
-  }, [camera])
+  }, [camera, gl])
 
   useFrame((state, dt) => {
     const g = group.current
@@ -565,7 +610,8 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
 
     // Movement tilt (only when moving) — eases back to rest when stopped
     const hover = !!flight?.hover
-    const moving = Math.hypot(vel.current.x, vel.current.y) > 0.05 && !reduced && !pf.active
+    // On phones the ship stays level (rest angle) so a touch swipe cannot tilt flames into text.
+    const moving = !mobile && Math.hypot(vel.current.x, vel.current.y) > 0.05 && !reduced && !pf.active
     // Subtle hover reaction when over a clickable planet (spec): small nose dip + roll.
     const hoverNudgeX = hover && !pf.active ? 0.1 : 0
     const hoverNudgeZ = hover && !pf.active ? -0.08 : 0
@@ -653,7 +699,7 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
 
   return (
     <group ref={group}>
-      <group ref={ship} scale={ROCKET_SCALE}>
+      <group ref={ship} scale={scale}>
         <ModelErrorBoundary fallback={<RocketPlaceholder />}>
           <Suspense fallback={<RocketPlaceholder />}>
             <RocketModel />
@@ -744,7 +790,7 @@ function DesktopRocketCursor() {
         // transparent overlay that never blocks clicks
         gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 1.5]}
-        camera={{ position: [0, 0, 8], fov: 45, near: 0.1, far: 50 }}
+        camera={{ position: [0, 0, CAMERA_Z], fov: CAMERA_FOV, near: 0.1, far: 50 }}
         style={{ pointerEvents: 'none' }}
         onCreated={({ gl }) => {
           gl.setClearColor(0x000000, 0)
@@ -762,24 +808,184 @@ function DesktopRocketCursor() {
 }
 
 /* ────────────────────────────────────────────────────────────
-   Mobile rocket (no mouse): bottom-center, reacts to swipe up/down
-   and exposes __rocketFlyTo for tap-to-planet.
+   Mobile rocket (no mouse): lower-center of the VISIBLE viewport,
+   reacts to swipe up/down and exposes __rocketFlyTo for tap-to-planet.
    ──────────────────────────────────────────────────────────── */
+
+// Vertical placement measured against the visible viewport (visualViewport / dvh)
+// and the ACTUAL bounding boxes of the bottom text ("LAND ON ...", drift indicator,
+// page dots, "SWIPE TO EXPLORE"). The longest full-thrust flame tip is placed at least
+// FLAME_TEXT_GAP px above the nearest visible text, using the exact projection below.
+const TAN_HALF_FOV = Math.tan((CAMERA_FOV * Math.PI) / 360)
+const HALF_VIEW_H = CAMERA_Z * TAN_HALF_FOV
+const MOBILE_TARGET_FLAME_FRAC = 0.82 // portrait aim (clamped by measured text)
+const MOBILE_LANDSCAPE_TARGET_FLAME_FRAC = 0.9 // landscape: smaller bottom reserve, text decides
+const MOBILE_BOTTOM_HUD_RESERVE = 150 // px above env(safe-area-inset-bottom), portrait fallback
+const MOBILE_LANDSCAPE_HUD_RESERVE = 90 // smaller bottom reserve in landscape
+const FLAME_TEXT_GAP = 22 // px clearance (covers idle float, shake and text glyph padding)
+const BOTTOM_TEXT_SELECTOR = '.land-label, .drift-indicator, .dots, .guide, .instruments'
+
+function isLandscapeViewport(vp) {
+  return vp.width > vp.height
+}
+
+function mobileRocketScale(vp) {
+  return isLandscapeViewport(vp) ? ROCKET_SCALE_LANDSCAPE : ROCKET_SCALE
+}
+
+function mobileFallbackTextTop(vp) {
+  const reserve = isLandscapeViewport(vp) ? MOBILE_LANDSCAPE_HUD_RESERVE : MOBILE_BOTTOM_HUD_RESERVE
+  return vp.height - vp.safeBottom - reserve
+}
+
+// Project the longest possible flame tip (full thrust + flicker + tight glow) into NDC.
+// When the nose sits at NDC y = n, flameTipNdc = slope * n + offset.
+function flameTipNdcCoeffs(scale) {
+  const a = Math.cos(REST_ROTATION_X)
+  const b = Math.sin(REST_ROTATION_X)
+  // The rig positions the group so the nose tip lands at (worldX, n * HALF_VIEW_H, 0).
+  const noseY = scale * (a * NOSE_TIP_LOCAL.y + b * NOSE_TIP_LOCAL.z)
+  const noseZ = scale * (b * NOSE_TIP_LOCAL.y - a * NOSE_TIP_LOCAL.z)
+  const lz = NOZZLE_POSITIONS[0].z - FLAME_MAX_LENGTH * (1 + FLAME_FLICKER_AMOUNT) * FLAME_GLOW_LENGTH_FACTOR
+  const ly = NOZZLE_POSITIONS[0].y
+  const oy = scale * (a * ly + b * lz)
+  const oz = scale * (b * ly - a * lz)
+  const denom = (CAMERA_Z + noseZ - oz) * TAN_HALF_FOV
+  return { slope: HALF_VIEW_H / denom, offset: (-noseY + oy) / denom }
+}
+
+function measureBottomTextTop(vp, scale) {
+  const centerX = vp.left + vp.width / 2
+  // Rocket wingspan in screen px, plus a small allowance for the flames/glow.
+  const corridorHalf = (5 * scale * vp.height) / (2 * HALF_VIEW_H) + 18
+  const lowerStart = vp.top + vp.height * 0.4
+  let top = Infinity
+  for (const el of document.querySelectorAll(BOTTOM_TEXT_SELECTOR)) {
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) continue
+    // Only text in the rocket's horizontal lane can be touched by the flames.
+    if (r.right < centerX - corridorHalf || r.left > centerX + corridorHalf) continue
+    if (r.top < lowerStart) continue
+    // .drift-indicator drops by 10px when --drift is 0; reserve its visible (drift=1) top.
+    const driftLift = el.classList.contains('drift-indicator') ? 10 : 0
+    const elTop = r.top - vp.top - driftLift
+    if (elTop < top) top = elTop
+  }
+  return Number.isFinite(top) ? Math.min(top, mobileFallbackTextTop(vp)) : mobileFallbackTextTop(vp)
+}
+
+function mobileNoseNdc(vp, scale, textTop) {
+  const targetFrac = isLandscapeViewport(vp) ? MOBILE_LANDSCAPE_TARGET_FLAME_FRAC : MOBILE_TARGET_FLAME_FRAC
+  const flameFrac = clamp(
+    Math.min(targetFrac, (textTop - FLAME_TEXT_GAP) / vp.height),
+    0.35,
+    0.9,
+  )
+  const { slope, offset } = flameTipNdcCoeffs(scale)
+  // flameFrac = (1 - (slope * n + offset)) / 2
+  return (1 - 2 * flameFrac - offset) / slope
+}
+
+function getSafeAreaBottom() {
+  // src/index.css sets body { padding-bottom: env(safe-area-inset-bottom) }.
+  try {
+    return parseFloat(getComputedStyle(document.body).paddingBottom) || 0
+  } catch {
+    return 0
+  }
+}
+
+function getVisibleViewport() {
+  const vv = window.visualViewport
+  if (vv) {
+    return {
+      width: vv.width,
+      height: vv.height,
+      top: vv.offsetTop,
+      left: vv.offsetLeft,
+      safeBottom: getSafeAreaBottom(),
+    }
+  }
+  // Fallback for browsers without visualViewport: measure 100dvh (dynamic viewport height).
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;left:-9999px;top:0;height:100dvh;visibility:hidden;pointer-events:none'
+  document.documentElement.appendChild(probe)
+  const height = probe.getBoundingClientRect().height || window.innerHeight
+  probe.remove()
+  return { width: window.innerWidth, height, top: 0, left: 0, safeBottom: getSafeAreaBottom() }
+}
+
 function MobileRocket() {
   const reduced = prefersReducedMotion()
   const coarse = isCoarsePointer()
-  const pointerNdc = useRef({ x: 0, y: -0.72, ready: true })
+  const [viewport, setViewport] = useState(getVisibleViewport)
+  const scale = mobileRocketScale(viewport)
+  const viewportRef = useRef(viewport)
+  const scaleRef = useRef(scale)
+  useEffect(() => {
+    scaleRef.current = scale
+  }, [scale])
+  const pointerNdc = useRef({
+    x: 0,
+    y: mobileNoseNdc(viewport, scale, mobileFallbackTextTop(viewport)),
+    ready: true,
+  })
   const modeRef = useRef('rocket')
+
+  // Recalculate on rotation, toolbar show/hide, zoom, font load or text/HUD changes.
+  useEffect(() => {
+    if (!coarse) return undefined
+    let mounted = true
+    const update = () => {
+      const vp = getVisibleViewport()
+      const sc = mobileRocketScale(vp)
+      viewportRef.current = vp
+      scaleRef.current = sc
+      setViewport((prev) =>
+        prev.width === vp.width &&
+        prev.height === vp.height &&
+        prev.top === vp.top &&
+        prev.left === vp.left &&
+        prev.safeBottom === vp.safeBottom
+          ? prev
+          : vp,
+      )
+      pointerNdc.current.y = mobileNoseNdc(vp, sc, measureBottomTextTop(vp, sc))
+      pointerNdc.current.ready = true
+    }
+    update()
+    const timer = window.setInterval(update, 150)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', update)
+    vv?.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    window.addEventListener('orientationchange', update)
+    document.fonts?.ready?.then(() => {
+      if (mounted) update()
+    })
+    return () => {
+      mounted = false
+      window.clearInterval(timer)
+      vv?.removeEventListener('resize', update)
+      vv?.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+      window.removeEventListener('orientationchange', update)
+    }
+  }, [coarse])
 
   useEffect(() => {
     if (!coarse) return undefined
-    // On mobile, keep the rocket parked near bottom center; nudge slightly on touch move
+    // On mobile, keep the rocket parked in the lower part of the visible viewport;
+    // nudge slightly on touch move so it feels alive, but keep it above the text.
     const onTouch = (e) => {
       const t = e.touches && e.touches[0]
       if (!t) return
-      // subtle horizontal follow so it feels alive, but keep low
-      pointerNdc.current.x = ((t.clientX / window.innerWidth) * 2 - 1) * 0.25
-      pointerNdc.current.y = -0.72
+      const vp = viewportRef.current
+      const sc = scaleRef.current
+      pointerNdc.current.x = (((t.clientX - vp.left) / vp.width) * 2 - 1) * 0.25
+      pointerNdc.current.y = mobileNoseNdc(vp, sc, measureBottomTextTop(vp, sc))
       pointerNdc.current.ready = true
     }
     window.addEventListener('touchmove', onTouch, { passive: true })
@@ -794,9 +1000,10 @@ function MobileRocket() {
       aria-hidden="true"
       style={{
         position: 'fixed',
-        inset: 0,
-        width: '100vw',
-        height: '100vh',
+        top: viewport.top,
+        left: viewport.left,
+        width: viewport.width,
+        height: viewport.height,
         pointerEvents: 'none',
         zIndex: 10000,
       }}
@@ -804,7 +1011,7 @@ function MobileRocket() {
       <Canvas
         gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
         dpr={[1, 1.25]}
-        camera={{ position: [0, 0, 8], fov: 45, near: 0.1, far: 50 }}
+        camera={{ position: [0, 0, CAMERA_Z], fov: CAMERA_FOV, near: 0.1, far: 50 }}
         style={{ pointerEvents: 'none' }}
         onCreated={({ gl }) => {
           gl.setClearColor(0x000000, 0)
@@ -814,7 +1021,7 @@ function MobileRocket() {
         <directionalLight position={[3, 4, 5]} intensity={1.6} color="#ffffff" />
         <directionalLight position={[-4, -2, 3]} intensity={0.6} color="#7dd3fc" />
         <Suspense fallback={null}>
-          <RocketRig pointerNdc={pointerNdc} modeRef={modeRef} reduced={reduced} />
+          <RocketRig pointerNdc={pointerNdc} modeRef={modeRef} reduced={reduced} scale={scale} mobile />
         </Suspense>
       </Canvas>
     </div>

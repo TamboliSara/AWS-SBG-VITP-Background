@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 import { Renderer, Camera, Geometry, Program, Mesh, Texture } from 'ogl'
 import { createStation } from './space/station'
 import { createSpaceZones } from './space/spaceZones'
-import { makePlanet } from './space/planet'
+import { makePlanets } from './space/Planets'
 import { CELL_SIZE, STAR_DEPTH, WORLD_SPACING } from '../utils/spaceCamera'
 import { backdropFragment, meteorFragment } from './space/skyShaders'
 import './Particles.css'
@@ -516,7 +516,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
     }
     let station
     const zones = createSpaceZones(gl, nebulaQuad)
-    const planet = makePlanet(gl, nebulaQuad, flight, target, wake)
+    const planets = makePlanets(gl, nebulaQuad, flight, target, wake)
     const resize = () => {
       width = container.clientWidth || innerWidth
       height = container.clientHeight || innerHeight
@@ -876,7 +876,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
       zones.draw(camera, flight, tSec, renderer.dpr, camAim)
 
       // 5. Real 3D multi-planet corridor pass (far-to-near, next planet visible from afar)
-      planet.draw(width, height, tSec, dt, camAim)
+      planets.draw(width, height, tSec, dt, camAim)
 
       // 6. Space station pass when docking
       if (flight.world.station && zoom > 0.37 && (!landed || reduced || window.scrollY < height)) {
@@ -893,7 +893,7 @@ export default function Particles({ flight: flightRef, target, root, onWorldChan
       observer.disconnect()
       station?.dispose()
       zones.dispose()
-      planet.dispose()
+      planets.dispose()
       for (const n of nebulae) gl.deleteTexture(n.texture.texture)
       for (const mesh of [
         backdropMesh,

@@ -10,7 +10,7 @@
   - Hides itself and restores the native cursor over interactive controls.
 */
 
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import React, { Suspense, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
@@ -30,15 +30,10 @@ export const ROCKET_SCALE = 0.085
 // We pitch the nose UP toward the top of the screen so the viewer sees the ship from behind
 // and slightly above. X: negative pitches the nose upward (toward screen top).
 // Y: yaw (0 = no sideways turn). Z: roll (0 = wings level, symmetrical).
-export const REST_ROTATION = {
-  // Chase-camera: behind and ~30° above.
-  // Y = PI flips model so local +Z (nose/prongs) points AWAY from viewer (into screen).
-  // X = -0.52 (~-30°) pitches nose UP toward top of screen, revealing the ship's top.
-  // Z = 0 keeps wings level/symmetrical.
-  x: -0.52,
-  y: Math.PI,
-  z: 0,
-}
+export const REST_ROTATION = [0.232, Math.PI, 0] // [pitchX, yawY, rollZ] base rest angle (behind, 28.8° above, nose away). Applied separately from mouse movement.
+export const REST_ROTATION_X = REST_ROTATION[0]
+export const REST_ROTATION_Y = REST_ROTATION[1]
+export const REST_ROTATION_Z = REST_ROTATION[2]
 
 // Where the nose tip is in MODEL LOCAL space (used to align the tip to the pointer).
 // Model bounds (from glb): x[-5.011,5.011] y[-0.775,1.072] z[-3.078,6.124] => nose is +Z end.
@@ -46,11 +41,12 @@ export const NOSE_TIP_LOCAL = { x: 0, y: 0.15, z: 6.12 }
 
 // Engine nozzle positions in MODEL LOCAL space (back of ship faces viewer, flames point toward viewer).
 // 4 nozzles: two close together in the middle + one at each wingtip. Back is min Z.
+// `r` = nozzle radius (used to fit flame width / start inside rim).
 export const NOZZLE_POSITIONS = [
-  { x: -0.55, y: 0.05, z: -3.05 }, // center-left
-  { x: 0.55, y: 0.05, z: -3.05 },  // center-right
-  { x: -4.2, y: 0.05, z: -3.05 },  // left wingtip
-  { x: 4.2, y: 0.05, z: -3.05 },   // right wingtip
+  { x: -0.55, y: 0.05, z: -3.05, r: 0.28 }, // center-left
+  { x: 0.55, y: 0.05, z: -3.05, r: 0.28 },  // center-right
+  { x: -4.2, y: 0.05, z: -3.05, r: 0.38 },  // left wingtip
+  { x: 4.2, y: 0.05, z: -3.05, r: 0.38 },   // right wingtip
 ]
 
 // Follow / feel
@@ -66,20 +62,30 @@ export const IDLE_FLOAT_SPEED = 1.4
 export const SCROLL_FLAME_MIN = 0.0 // flame level when not scrolling
 export const SCROLL_FLAME_MAX = 1.0 // max flame level
 export const SCROLL_SPEED_FOR_MAX = 2200 // scroll speed (world units/sec) that maps to max flame
-export const SCROLL_DECAY = 6.0 // how quickly flame dies when scrolling slows (per second)
-export const FLAME_LERP = 10.0 // flame size response smoothing
+export const SCROLL_DECAY = 4 // how quickly thrust dies down when scrolling slows/stops
 
-// Flame visuals (tuned relative to model scale)
-export const FLAME_BASE_LENGTH = 1.6
-export const FLAME_BASE_RADIUS = 0.32
-export const FLAME_GLOW_RADIUS = 0.7
-export const FLAME_COLOR_CORE = '#fff7d6'
-export const FLAME_COLOR_MID = '#ffb347'
-export const FLAME_COLOR_OUTER = '#ff5a1f'
-export const FLAME_GLOW_COLOR = '#ff8a33'
+// Flame visuals (model-space). Ship length ~9.2 units (bounds z: -3.078..6.124).
+export const SHIP_LENGTH = 9.2
+export const FLAME_MAX_LENGTH = SHIP_LENGTH * 0.44 // never more than 44% of ship length at full speed (~25% longer than before)
+export const FLAME_SLOW_LENGTH = SHIP_LENGTH * 0.19 // ~19% of ship length when scrolling slowly (scaled up proportionally)
+export const FLAME_WIDTH_FACTOR = 0.42 // nozzle-radius multiplier => slightly narrower than nozzle, tapering to a point (~10% wider than before)
+export const FLAME_MAX_BRIGHTNESS = 0.85 // max flame opacity/brightness (ship must remain clearly visible)
+export const FLAME_IGNITE_SEC = 0.1 // ignites quickly
+export const FLAME_DECAY_SEC = 0.4 // dies down more slowly
+export const FLAME_FLICKER_AMOUNT = 0.08 // length flicker ±8%
+export const FLAME_COLOR_CORE = '#fff1a8'   // pale yellow core
+export const FLAME_COLOR_MID = '#ff8a2a'    // orange middle
+export const FLAME_COLOR_OUTER = '#d94a1a'  // deep orange-red tips
+export const FLAME_GLOW_COLOR = '#ff8a3a'
 
 // Engine shake at high thrust
 export const SHAKE_MAX = 0.06
+
+// Sparks (high speed only)
+export const SPARK_COUNT = 8
+export const SPARK_SPEED = 4.5
+export const SPARK_SIZE = 0.045
+export const SPARK_LIFE_SEC = 0.3 // fade within 0.3s
 
 // Click-to-planet flight
 export const PLANET_FLY_DURATION = 1.3 // seconds (spec)
@@ -110,11 +116,13 @@ const INTERACTIVE_SELECTOR = [
 
 function isInteractiveTarget(target) {
   if (!target || !(target instanceof Element)) return false
+  // The planet is a <button> but the rocket must stay visible over it (see bugfix note).
+  if (target.closest('.planet, .planet-zone, .globe')) return false
   if (target.closest(INTERACTIVE_SELECTOR)) return true
-  // also respect explicit cursor hints
+  // also respect explicit cursor hints (but not for the planet)
   try {
     const cursor = window.getComputedStyle(target).cursor
-    return cursor === 'pointer' || cursor === 'text' || cursor === 'grab' || cursor === 'grabbing'
+    return cursor === 'text' || cursor === 'grab' || cursor === 'grabbing'
   } catch {
     return false
   }
@@ -141,30 +149,51 @@ function clamp(v, a, b) {
 function lerp(a, b, t) {
   return a + (b - a) * t
 }
+function smoothstep(edge0, edge1, x) {
+  const t = clamp((x - edge0) / Math.max(0.0001, edge1 - edge0), 0, 1)
+  return t * t * (3 - 2 * t)
+}
 function damp(a, b, lambda, dt) {
   return lerp(a, b, 1 - Math.exp(-lambda * dt))
 }
 
 /* ────────────────────────────────────────────────────────────
    Flame (attached to a nozzle)
-   Points toward -Z in local model space (out of the back, toward the viewer).
+   Points straight out the BACK of the ship along its own tail axis (-Z in model space).
+   Rotates with the ship because it's inside the ship group.
+   Blue colors kept. Size/motion driven by scroll speed (0..1).
    ──────────────────────────────────────────────────────────── */
-function EngineFlame({ position, powerRef, reduced }) {
+function flickerNoise(t, seed) {
+  // cheap layered noise (no texture): a few incommensurate sines
+  return (
+    Math.sin(t * 28.0 + seed * 3.7) * 0.45 +
+    Math.sin(t * 47.3 + seed * 9.1) * 0.3 +
+    Math.sin(t * 83.7 + seed * 5.3) * 0.15 +
+    Math.sin(t * 19.1 + seed * 13.7) * 0.1
+  )
+}
+
+function EngineFlame({ position, radius = 0.3, powerRef, reduced }) {
   const group = useRef()
+  const outer = useRef()
+  const mid = useRef()
   const core = useRef()
-  const glow = useRef()
   const light = useRef()
   const outerMat = useRef()
+  const midMat = useRef()
   const coreMat = useRef()
-  const glowMat = useRef()
+  const seed = useMemo(() => (position[0] * 7.3 + position[1] * 11.1) * 0.1, [position])
 
   useFrame((state, dt) => {
     const g = group.current
     if (!g) return
     const target = reduced ? 0 : clamp(powerRef.current || 0, 0, 1)
-    // smooth visible power
-    g.userData.p = damp(g.userData.p || 0, target, FLAME_LERP, dt)
-    const p = g.userData.p
+    // Frame-rate independent easing: ignite quickly (~0.1s), die down more slowly (~0.4s).
+    const pCur = g.userData.p || 0
+    const tau = target > pCur ? FLAME_IGNITE_SEC : FLAME_DECAY_SEC
+    const k = 1 - Math.exp(-dt / Math.max(0.001, tau))
+    const p = pCur + (target - pCur) * k
+    g.userData.p = p
     const visible = p > 0.01
     g.visible = visible
     if (!visible) {
@@ -172,92 +201,217 @@ function EngineFlame({ position, powerRef, reduced }) {
       return
     }
 
-    const flicker = 1 + Math.sin(state.clock.elapsedTime * 45 + position[0] * 10) * 0.08 * p
-    const len = FLAME_BASE_LENGTH * (0.25 + 1.1 * p) * flicker
-    const radius = FLAME_BASE_RADIUS * (0.45 + 0.9 * p)
+    const t = state.clock.elapsedTime
+    const n = flickerNoise(t, seed)
+    // Flicker changes length by only about 8%.
+    const flick = 1 + n * FLAME_FLICKER_AMOUNT
 
-    // Outer flame cone
+    // Length: 0 when idle, ~19% ship length when scrolling slowly, never more than 44% at full speed.
+    const slowMix = smoothstep(0.0, 0.35, p)
+    const fullMix = smoothstep(0.35, 1.0, p)
+    const baseLen = lerp(0, FLAME_SLOW_LENGTH, slowMix) + lerp(0, FLAME_MAX_LENGTH - FLAME_SLOW_LENGTH, fullMix)
+    const len = Math.min(FLAME_MAX_LENGTH, baseLen * flick)
+
+    // Width: slightly narrower than the nozzle, tapering to a point. Glow stays tight.
+    const r = Math.max(0.04, radius * FLAME_WIDTH_FACTOR * (0.9 + 0.15 * p))
+
+    if (outer.current) {
+      // Tapered cone: wide base at nozzle, tip pointing backward along tail axis (-Z).
+      // ConeGeometry height is along local Y; rotation [PI/2,0,0] maps local Y -> -Z.
+      // Scale Y by length (tail axis) and X/Z by radius.
+      outer.current.scale.set(r, Math.max(0.001, len), r)
+      outer.current.position.set(0, 0, -len / 2)
+    }
+    if (mid.current) {
+      const rMid = r * 0.68
+      const lMid = len * 0.72
+      mid.current.scale.set(rMid, Math.max(0.001, lMid), rMid)
+      mid.current.position.set(0, 0, -lMid / 2)
+    }
     if (core.current) {
-      core.current.scale.set(radius, radius, len)
-      // cone geometry points +Y by default; rotate to point along -Z and offset so base sits at nozzle
-      core.current.position.set(0, 0, -len * 0.5)
+      const r2 = r * 0.42
+      const l2 = len * 0.48
+      core.current.scale.set(r2, Math.max(0.001, l2), r2)
+      core.current.position.set(0, 0, -l2 / 2)
     }
-    // inner hot core
-    if (glow.current) {
-      const r2 = radius * 0.55
-      const l2 = len * 0.6
-      glow.current.scale.set(r2, r2, l2)
-      glow.current.position.set(0, 0, -l2 * 0.45)
-    }
-    if (outerMat.current) outerMat.current.opacity = 0.55 * p
-    if (coreMat.current) coreMat.current.opacity = 0.85 * p
-    if (glowMat.current) {
-      glowMat.current.opacity = 0.18 * p
-      glowMat.current.uniformsNeedUpdate = false
-    }
-    if (light.current) light.current.intensity = p * 2.2
+    // Keep glow/brightness controlled so the yellow core stays readable and the ship remains visible.
+    const bright = FLAME_MAX_BRIGHTNESS * p
+    if (outerMat.current) outerMat.current.opacity = Math.min(0.5, bright * 0.5)     // deep orange-red tips
+    if (midMat.current) midMat.current.opacity = Math.min(0.52, bright * 0.56)       // orange middle
+    if (coreMat.current) coreMat.current.opacity = Math.min(0.6, bright * 0.66)      // pale yellow core
+    if (light.current) light.current.intensity = p * 0.75
   })
 
   return (
     <group ref={group} position={position}>
-      {/* outer flame: cone points along -Z (out the back nozzle, toward the viewer) */}
-      <mesh ref={core} rotation={[-Math.PI / 2, 0, 0]}>
-        <coneGeometry args={[1, 1, 10, 1, true]} />
+      {/* outer flame: wide at nozzle, tapers to a point, points straight back (-Z) */}
+      <mesh ref={outer} rotation={[Math.PI / 2, 0, 0]} renderOrder={2}>
+        <coneGeometry args={[1, 1, 12, 1, false]} />
         <meshBasicMaterial
           ref={outerMat}
           color={FLAME_COLOR_OUTER}
           transparent
-          opacity={0.6}
+          opacity={0}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
-          side={THREE.DoubleSide}
+          depthTest={false}
+          side={THREE.FrontSide}
+          toneMapped={false}
         />
       </mesh>
-      {/* inner core */}
-      <mesh ref={glow} rotation={[-Math.PI / 2, 0, 0]}>
-        <coneGeometry args={[1, 1, 10, 1, true]} />
+      {/* orange middle layer */}
+      <mesh ref={mid} rotation={[Math.PI / 2, 0, 0]} renderOrder={3}>
+        <coneGeometry args={[1, 1, 12, 1, false]} />
+        <meshBasicMaterial
+          ref={midMat}
+          color={FLAME_COLOR_MID}
+          transparent
+          opacity={0}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          depthTest={false}
+          side={THREE.FrontSide}
+          toneMapped={false}
+        />
+      </mesh>
+      {/* hot core (pale yellow) */}
+      <mesh ref={core} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
+        <coneGeometry args={[1, 1, 12, 1, false]} />
         <meshBasicMaterial
           ref={coreMat}
           color={FLAME_COLOR_CORE}
           transparent
-          opacity={0.9}
+          opacity={0}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
-          side={THREE.DoubleSide}
+          depthTest={false}
+          side={THREE.FrontSide}
+          toneMapped={false}
         />
       </mesh>
-      {/* soft glow sprite-ish sphere */}
-      <mesh position={[0, 0, -FLAME_GLOW_RADIUS * 0.25]}>
-        <sphereGeometry args={[FLAME_GLOW_RADIUS, 12, 12]} />
-        <meshBasicMaterial
-          ref={glowMat}
-          color={FLAME_GLOW_COLOR}
-          transparent
-          opacity={0.15}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
-      <pointLight ref={light} color={FLAME_COLOR_MID} distance={6} intensity={0} decay={2} />
+      <pointLight ref={light} color={FLAME_GLOW_COLOR} distance={2.5} intensity={0} decay={2} />
     </group>
   )
 }
 
+function EngineSparks({ powerRef, nozzlePositions, reduced }) {
+  const count = SPARK_COUNT * nozzlePositions.length
+  const points = useRef()
+  const mat = useRef()
+  const stateRef = useRef(null)
+
+  const init = () => {
+    const positions = new Float32Array(count * 3)
+    const velocities = []
+    const life = new Float32Array(count)
+    const maxLife = new Float32Array(count)
+    for (let i = 0; i < count; i++) {
+      life[i] = 0
+      maxLife[i] = 1
+      velocities.push(new THREE.Vector3())
+      positions[i * 3 + 2] = 9999
+    }
+    return { positions, velocities, life, maxLife }
+  }
+
+  useFrame((_, dt) => {
+    if (!points.current) return
+    if (!stateRef.current) stateRef.current = init()
+    const s = stateRef.current
+    const pwr = reduced ? 0 : clamp(powerRef.current || 0, 0, 1)
+    // A few tiny sparks only at high speed.
+    const emitRate = pwr > 0.6 ? (pwr - 0.6) * 1.8 : 0
+    const geo = points.current.geometry
+    const posAttr = geo.getAttribute('position')
+
+    for (let i = 0; i < count; i++) {
+      s.life[i] -= dt
+      if (s.life[i] <= 0) {
+        if (emitRate > 0 && Math.random() < emitRate * 0.25) {
+          const n = nozzlePositions[i % nozzlePositions.length]
+          const nozzleR = n.r || 0.3
+          s.maxLife[i] = SPARK_LIFE_SEC * (0.5 + Math.random() * 0.5) // <= 0.3s
+          s.life[i] = s.maxLife[i]
+          s.positions[i * 3] = n.x + (Math.random() - 0.5) * nozzleR * 0.5
+          s.positions[i * 3 + 1] = n.y + (Math.random() - 0.5) * nozzleR * 0.5
+          s.positions[i * 3 + 2] = n.z - Math.random() * 0.15
+          const v = s.velocities[i]
+          v.set((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, -(SPARK_SPEED * (0.5 + Math.random() * 0.7)))
+        } else {
+          s.positions[i * 3 + 2] = 9999
+          s.life[i] = 0
+        }
+      } else {
+        const v = s.velocities[i]
+        s.positions[i * 3] += v.x * dt
+        s.positions[i * 3 + 1] += v.y * dt
+        s.positions[i * 3 + 2] += v.z * dt
+        v.x *= (1 - dt * 1.2)
+        v.y *= (1 - dt * 1.2)
+      }
+      posAttr.array[i * 3] = s.positions[i * 3]
+      posAttr.array[i * 3 + 1] = s.positions[i * 3 + 1]
+      posAttr.array[i * 3 + 2] = s.positions[i * 3 + 2]
+    }
+    posAttr.needsUpdate = true
+    if (mat.current) mat.current.opacity = 0.25 + pwr * 0.35
+    points.current.visible = pwr > 0.2
+  })
+
+  const positions = useMemo(() => {
+    const a = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) a[i * 3 + 2] = 9999
+    return a
+  }, [count])
+
+  return (
+    <points ref={points}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+      </bufferGeometry>
+      <pointsMaterial
+        ref={mat}
+        color="#ffb46a"
+        size={SPARK_SIZE}
+        transparent
+        opacity={0.5}
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+        depthTest={false}
+        sizeAttenuation
+        toneMapped={false}
+      />
+    </points>
+  )
+}
+
+/* ────────────────────────────────────────────────────────────
+   BUGFIX (disappearing near planets):
+   Cause: the planet target is a <button class="planet">. isInteractiveTarget() treated ANY
+   button/link as "interactive" and switched mode to 'native', and RocketRig hid the rocket
+   when mode !== 'rocket'. So hovering the planet (or its label) made the rocket vanish before click.
+   Fix: exempt .planet/.planet-zone/.globe from the interactive-target check, and keep the rocket
+   visible whenever the pointer is on the page (native cursor still restored for real UI controls via
+   the .rocket-cursor-active CSS class). Hover never triggers fly-in; only click does (land() -> __rocketFlyTo).
+   ──────────────────────────────────────────────────────────── */
+
 /* ────────────────────────────────────────────────────────────
    Rocket model + flames (follows pointer in the R3F plane)
    ──────────────────────────────────────────────────────────── */
-function RocketRig({ pointerNdc, modeRef, reduced }) {
-  const { scene } = useGLTF(ROCKET_MODEL_PATH)
-  const group = useRef()
-  const ship = useRef()
-  const { viewport, camera } = useThree()
+class ModelErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { failed: false } }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(err) { console.error('[RocketCursor] model failed to load, showing placeholder:', err) }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
 
+function RocketModel() {
+  const { scene } = useGLTF(ROCKET_MODEL_PATH)
   const cloned = useMemo(() => {
     const c = scene.clone(true)
     c.traverse((obj) => {
       if (obj.isMesh) {
         obj.frustumCulled = false
-        // make sure materials render nicely on transparent canvas
         if (obj.material) {
           obj.material = obj.material.clone()
           obj.material.needsUpdate = true
@@ -266,13 +420,43 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
     })
     return c
   }, [scene])
+  return <primitive object={cloned} />
+}
+
+function RocketPlaceholder() {
+  // Plain placeholder so the cursor is never invisible if the GLB fails to load.
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0.8]}>
+        <coneGeometry args={[0.7, 3.2, 8]} />
+        <meshStandardMaterial color="#d7e3f2" metalness={0.2} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0, -0.8]}>
+        <boxGeometry args={[2.2, 0.15, 0.9]} />
+        <meshStandardMaterial color="#9fb4cc" metalness={0.2} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.2, -1.2]}>
+        <cylinderGeometry args={[0.28, 0.38, 0.8, 8]} />
+        <meshStandardMaterial color="#7f93aa" metalness={0.2} roughness={0.5} />
+      </mesh>
+    </group>
+  )
+}
+
+function RocketRig({ pointerNdc, modeRef, reduced }) {
+  const group = useRef()
+  const ship = useRef()
+  const { viewport, camera } = useThree()
 
   // Precompute nose offset in world-ish local units (scaled) so the nose tip sits on the pointer.
   const noseOffset = useMemo(() => new THREE.Vector3(NOSE_TIP_LOCAL.x, NOSE_TIP_LOCAL.y, NOSE_TIP_LOCAL.z).multiplyScalar(ROCKET_SCALE), [])
+  // Reused scratch objects to avoid per-frame allocations/GC pressure.
+  const tmpEuler = useRef(new THREE.Euler())
+  const tmpQuat = useRef(new THREE.Quaternion())
+  const tmpOff = useRef(new THREE.Vector3())
+  const tmpDesired = useRef(new THREE.Vector3())
 
   const flamePower = useRef(0)
-  const target = useRef(new THREE.Vector3(0, 0, 0))
-  const current = useRef(new THREE.Vector3(0, 0, 0))
   const vel = useRef({ x: 0, y: 0 })
   const tilt = useRef({ x: 0, z: 0 })
   const lastPointer = useRef({ x: 0, y: 0, t: 0 })
@@ -295,6 +479,7 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
       const t = -camera.position.z / dir.z
       const dest = camera.position.clone().add(dir.multiplyScalar(t))
       pf.active = true
+      pf.done = false
       pf.t = 0
       pf.from.copy(g.position)
       pf.to.copy(dest)
@@ -305,6 +490,7 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
     }
     window.__rocketCancelFlight = () => {
       planetFlight.current.active = false
+      planetFlight.current.done = false
       planetFlight.current.t = 0
     }
     return () => {
@@ -368,7 +554,7 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
     const dx = ndc.x - lp.x
     const dy = ndc.y - lp.y
     const dtp = Math.max(0.001, time - (lp.t || time))
-    // smooth velocity
+    // smooth velocity (tilt only — position is direct, no smoothing)
     const instVx = dx / dtp
     const instVy = dy / dtp
     vel.current.x = damp(vel.current.x, instVx, 10, safeDt)
@@ -410,24 +596,17 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
       tilt.current.x = damp(tilt.current.x, clamp(-tanY * 0.25, -0.4, 0.4), 6, safeDt)
       if (p >= 1) {
         pf.active = false
+        pf.done = true
+        pf.doneAt = performance.now()
       }
     } else {
-      // normal follow: place ship so NOSE TIP lands on pointer
-      target.current.set(worldX, worldY, 0)
-      // we want nose tip world pos == target; so group pos = target - rotated(noseOffset)
+      // normal follow: place ship so NOSE TIP lands on pointer (DIRECT, no position smoothing)
       // compute rotated nose offset using current rotation approximation (rest + tilt)
-      const euler = new THREE.Euler(REST_ROTATION.x + tilt.current.x, REST_ROTATION.y, REST_ROTATION.z + tilt.current.z, 'XYZ')
-      const q = new THREE.Quaternion().setFromEuler(euler)
-      const off = noseOffset.clone().applyQuaternion(q)
-      const desired = target.current.clone().sub(off)
-      if (reduced) {
-        current.current.copy(desired)
-      } else {
-        // frame-rate independent smoothing
-        const k = 1 - Math.pow(1 - FOLLOW_LERP, safeDt * 60)
-        current.current.lerp(desired, k)
-      }
-      g.position.copy(current.current)
+      tmpEuler.current.set(REST_ROTATION_X + tilt.current.x, REST_ROTATION_Y, REST_ROTATION_Z + tilt.current.z, 'XYZ')
+      tmpQuat.current.setFromEuler(tmpEuler.current)
+      tmpOff.current.copy(noseOffset).applyQuaternion(tmpQuat.current)
+      tmpDesired.current.set(worldX - tmpOff.current.x, worldY - tmpOff.current.y, -tmpOff.current.z)
+      g.position.copy(tmpDesired.current)
     }
 
     // --- orientation + idle float ---
@@ -453,24 +632,37 @@ function RocketRig({ pointerNdc, modeRef, reduced }) {
     g.position.y += shakeY + floatY * 0.02
 
     s.rotation.set(
-      REST_ROTATION.x + tilt.current.x + floatX,
-      REST_ROTATION.y,
-      REST_ROTATION.z + tilt.current.z + floatRoll,
+      REST_ROTATION_X + tilt.current.x + floatX,
+      REST_ROTATION_Y,
+      REST_ROTATION_Z + tilt.current.z + floatRoll,
       'XYZ',
     )
 
-    // visibility: hide when over interactive (modeRef) or no pointer yet
-    const visible = mode === 'rocket' && ndc.ready === true
+    // visibility: keep rocket visible on top of planets/labels/hover effects at all times.
+    // Hide only when pointer leaves page, or over real UI controls (text fields/menus/buttons) where
+    // the native cursor is intentionally shown. Planet is exempted from isInteractiveTarget() so it
+    // never hides the rocket.
+    if (pf.done && !pf.active && (performance.now() - (pf.doneAt || 0)) > 1400) {
+      pf.done = false // reappear on next page / after transition
+    }
+    const overUI = !!ndc.overInteractive
+    const hiddenAfterPlanetFly = !!pf.done && !pf.active
+    const visible = ndc.ready === true && !hiddenAfterPlanetFly && !overUI
     g.visible = visible
   })
 
   return (
     <group ref={group}>
       <group ref={ship} scale={ROCKET_SCALE}>
-        <primitive object={cloned} />
+        <ModelErrorBoundary fallback={<RocketPlaceholder />}>
+          <Suspense fallback={<RocketPlaceholder />}>
+            <RocketModel />
+          </Suspense>
+        </ModelErrorBoundary>
         {NOZZLE_POSITIONS.map((n, i) => (
-          <EngineFlame key={i} position={[n.x, n.y, n.z]} powerRef={flamePower} reduced={reduced} />
+          <EngineFlame key={i} position={[n.x, n.y, n.z]} radius={n.r || 0.3} powerRef={flamePower} reduced={reduced} />
         ))}
+        <EngineSparks powerRef={flamePower} nozzlePositions={NOZZLE_POSITIONS} reduced={reduced} />
       </group>
     </group>
   )
@@ -490,6 +682,8 @@ function DesktopRocketCursor() {
 
     const root = document.documentElement
     const setMode = (mode) => {
+      // mode controls NATIVE cursor visibility (CSS). Rocket visibility is handled separately
+      // so it stays on top of planets/labels at all times.
       if (modeRef.current === mode) return
       modeRef.current = mode
       root.classList.toggle('rocket-cursor-active', mode === 'rocket')
@@ -499,16 +693,22 @@ function DesktopRocketCursor() {
       pointerNdc.current.x = (e.clientX / window.innerWidth) * 2 - 1
       pointerNdc.current.y = -(e.clientY / window.innerHeight) * 2 + 1
       pointerNdc.current.ready = true
-      setMode(isInteractiveTarget(e.target) ? 'native' : 'rocket')
+      pointerNdc.current.overInteractive = isInteractiveTarget(e.target)
+      pointerNdc.current.movedAt = performance.now()
+      setMode(pointerNdc.current.overInteractive ? 'native' : 'rocket')
     }
     const onLeave = () => {
       modeRef.current = 'native'
       root.classList.remove('rocket-cursor-active')
       pointerNdc.current.ready = false
+      pointerNdc.current.overInteractive = false
     }
     const onOver = (e) => {
       // keep mode in sync for keyboard focus / programmatic changes
-      if (pointerNdc.current.ready) setMode(isInteractiveTarget(e.target) ? 'native' : 'rocket')
+      if (pointerNdc.current.ready) {
+        pointerNdc.current.overInteractive = isInteractiveTarget(e.target)
+        setMode(pointerNdc.current.overInteractive ? 'native' : 'rocket')
+      }
     }
 
     window.addEventListener('pointermove', onMove, { passive: true })

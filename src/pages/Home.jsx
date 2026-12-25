@@ -25,6 +25,14 @@ export default function Home() {
   const root = useRef(null)
   const previous = useRef(location.key)
   const timelineRef = useRef(null)
+
+  // Expose flight state for the RocketCursor (read via refs in rAF, no React state).
+  useEffect(() => {
+    window.__flight = flightRef.current
+    return () => {
+      if (window.__flight === flightRef.current) delete window.__flight
+    }
+  }, [])
   const { world: next, surface } = route
   usePageMeta(
     !surface
@@ -189,14 +197,30 @@ export default function Home() {
       }
     }
   }
-  const land = () => {
+  const land = (triggerEl) => {
     const flight = flightRef.current
     if (flight.phase !== 'HUB' || menu || flight.departing || flight.proximity < 0.25) return
     const slot = Math.round(flight.z / WORLD_SPACING)
     const idx = ((slot % worlds.length) + worlds.length) % worlds.length
     const nearest = worlds[idx]
+
+    // One-time "fly into planet" flourish: turn toward planet, fire briefly, then navigate.
+    // (No scrolling involved; respects reduced-motion.)
+    const reduce = flight.reduced
+    const flyTo = window.__rocketFlyTo
+    const rect = triggerEl?.getBoundingClientRect?.()
+    const tx = rect ? rect.left + rect.width * 0.5 : window.innerWidth * 0.5
+    const ty = rect ? rect.top + rect.height * 0.5 : window.innerHeight * 0.5
+
     flight.departing = true
-    navigate('/' + nearest.id, { state: { fromOrbit: true } })
+    if (!reduce && typeof flyTo === 'function') {
+      flyTo(tx, ty)
+      window.setTimeout(() => {
+        navigate('/' + nearest.id, { state: { fromOrbit: true } })
+      }, 1300)
+    } else {
+      navigate('/' + nearest.id, { state: { fromOrbit: true } })
+    }
   }
   const takeoff = () => {
     if (flightRef.current.phase !== 'LANDED' || flightRef.current.departing) return

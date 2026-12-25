@@ -25,7 +25,7 @@ export default function StoryChapters({ world, setHover, target, land }) {
       <div className="planet-zone">
         <button
           className="planet"
-          onClick={land}
+          onClick={(e) => land(e.currentTarget)}
           aria-label={world.station ? action + ' · ' + world.planet : action}
           onPointerEnter={() => {
             setHover(true)

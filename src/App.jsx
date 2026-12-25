@@ -6,8 +6,13 @@
 
 import { BrowserRouter } from 'react-router-dom'
 import Home from './pages/Home'
-import GlowCursor from './components/GlowCursor'
+import RocketCursor from './components/RocketCursor'
 
 export default function App() {
-  return <BrowserRouter><GlowCursor><Home /></GlowCursor></BrowserRouter>
+  return (
+    <BrowserRouter>
+      <RocketCursor />
+      <Home />
+    </BrowserRouter>
+  )
 }

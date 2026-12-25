@@ -796,9 +796,34 @@ dialog :focus-visible {
     padding-bottom: min(10px, env(safe-area-inset-bottom));
   }
 }
+/* Rocket cursor: hide native pointer on fine-pointer devices while rocket is active.
+   .rocket-cursor-active is toggled by RocketCursor.jsx. */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html.rocket-cursor-active,
+  html.rocket-cursor-active body {
+    cursor: none;
+  }
+  /* Safe default before first pointer move (matches previous behavior). */
   .hub:not(:has(dialog[open])) {
     cursor: none;
+  }
+  /* Keep normal cursor for interactive/text controls. */
+  html.rocket-cursor-active button,
+  html.rocket-cursor-active a,
+  html.rocket-cursor-active [role="button"],
+  html.rocket-cursor-active [role="link"],
+  html.rocket-cursor-active label,
+  html.rocket-cursor-active summary,
+  html.rocket-cursor-active select,
+  html.rocket-cursor-active nav,
+  html.rocket-cursor-active dialog {
+    cursor: pointer !important;
+  }
+  html.rocket-cursor-active input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  html.rocket-cursor-active textarea,
+  html.rocket-cursor-active [contenteditable="true"],
+  html.rocket-cursor-active [contenteditable=""] {
+    cursor: text !important;
   }
 }
 @media (max-width: 520px) and (orientation: portrait) {
